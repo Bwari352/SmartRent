@@ -1,0 +1,46 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Register property | SmartRent{% endblock %}
+
+{% block topbar_content %}
+    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
+    <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="button button-outline" type="submit">Log out</button>
+    </form>
+{% endblock %}
+
+{% block content %}
+<main class="auth-layout">
+    <section class="auth-card" aria-labelledby="page-title">
+        <p class="eyebrow">Property management</p>
+        <h1 id="page-title">Register a property</h1>
+        <p class="auth-intro">Submit your property details for administrator approval.</p>
+        <form
+            class="auth-form"
+            method="post"
+            action="{% url 'property_register' %}"
+            enctype="multipart/form-data"
+        >
+            {% csrf_token %}
+            {% for field in form %}
+                {% if field.name == "property_image" %}
+                    <h2>Cover photograph</h2>
+                {% elif field.name == "additional_images" %}
+                    <h2>Additional gallery photographs</h2>
+                {% endif %}
+                <p>
+                    {{ field.label_tag }}
+                    {{ field }}
+                    {{ field.errors }}
+                    {% if field.help_text %}
+                        <small>{{ field.help_text }}</small>
+                    {% endif %}
+                </p>
+            {% endfor %}
+            <button class="button button-full" type="submit">Submit property</button>
+        </form>
+        <p class="auth-footer"><a href="{% url 'landlord_dashboard' %}">Back to landlord dashboard</a></p>
+    </section>
+</main>
+{% endblock %}

@@ -1,0 +1,90 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Landlord dashboard | SmartRent{% endblock %}
+
+{% block topbar_content %}
+    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
+    <a class="notification-link" href="{% url 'notification_list' %}" aria-label="Notifications, {{ unread_notification_count }} unread">
+        Notifications <span class="notification-count">{{ unread_notification_count }}</span>
+    </a>
+    <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="button button-outline" type="submit">Log out</button>
+    </form>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <aside class="sidebar" aria-label="Landlord navigation">
+        <p class="sidebar-label">Landlord workspace</p>
+        <a class="sidebar-current" href="{% url 'landlord_dashboard' %}" aria-current="page">
+            <span class="sidebar-icon" aria-hidden="true">⌂</span>
+            Overview
+        </a>
+        <a class="sidebar-link" href="{% url 'property_register' %}">Register property</a>
+        <a class="sidebar-link" href="{% url 'room_register' %}">Add Room</a>
+        <a class="sidebar-link" href="{% url 'landlord_property_list' %}">Properties</a>
+        <a class="sidebar-link" href="{% url 'landlord_room_list' %}">Rooms</a>
+        <a class="sidebar-link" href="{% url 'landlord_room_request_list' %}">Room requests</a>
+        <a class="sidebar-link" href="#tenants">Tenants</a>
+        <a class="sidebar-link" href="#rent-payments">Rent payments</a>
+        <a class="sidebar-link" href="#maintenance-requests">Maintenance requests</a>
+        <p class="sidebar-note">Manage your campus rental activity.</p>
+    </aside>
+    <main class="dashboard-main">
+        {% if messages %}
+            <ul class="dashboard-messages" aria-live="polite">
+                {% for message in messages %}
+                    <li class="{{ message.tags }}">{{ message }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        <header class="dashboard-heading">
+            <p class="eyebrow">Landlord workspace</p>
+            <h1>Welcome, {{ request.user.get_full_name|default:request.user.username }}</h1>
+            <p>Your property and tenant management tools will be available here.</p>
+        </header>
+
+        <section class="dashboard-cards" aria-label="Landlord dashboard sections">
+            <article class="dashboard-card" id="properties">
+                <p class="dashboard-card-label">Properties</p>
+                <p class="dashboard-card-role">Property overview</p>
+                <p class="dashboard-card-note">Review your properties and room details.</p>
+                <a class="button button-outline" href="{% url 'landlord_property_list' %}">My Properties</a>
+                <a class="button" href="{% url 'property_register' %}">Register Property</a>
+            </article>
+            <article class="dashboard-card dashboard-card-accent" id="rooms">
+                <p class="dashboard-card-label">Rooms</p>
+                <p class="dashboard-card-role">Room management</p>
+                <p class="dashboard-card-note">View and manage rooms in your properties.</p>
+                <a class="button button-outline" href="{% url 'landlord_room_list' %}">View Rooms</a>
+                <a class="button" href="{% url 'room_register' %}">Add Room</a>
+            </article>
+            <article class="dashboard-card" id="tenants">
+                <p class="dashboard-card-label">Tenants</p>
+                <p class="dashboard-card-role">Tenant overview</p>
+                <p class="dashboard-card-note">Tenant information will be available here.</p>
+                <span class="role-chip">Coming soon</span>
+            </article>
+            <article class="dashboard-card dashboard-card-accent">
+                <p class="dashboard-card-label">Room requests</p>
+                <p class="dashboard-card-role">Student applications</p>
+                <p class="dashboard-card-note">Review and process requests for rooms in your properties.</p>
+                <a class="button button-outline" href="{% url 'landlord_room_request_list' %}">Review requests</a>
+            </article>
+            <article class="dashboard-card dashboard-card-accent" id="rent-payments">
+                <p class="dashboard-card-label">Rent payments</p>
+                <p class="dashboard-card-role">Payment tracking</p>
+                <p class="dashboard-card-note">Rent payment tracking will be available here.</p>
+                <span class="role-chip">Coming soon</span>
+            </article>
+            <article class="dashboard-card" id="maintenance-requests">
+                <p class="dashboard-card-label">Maintenance requests</p>
+                <p class="dashboard-card-role">Maintenance overview</p>
+                <p class="dashboard-card-note">Maintenance request tools will be available here.</p>
+                <span class="role-chip">Coming soon</span>
+            </article>
+        </section>
+    </main>
+</div>
+{% endblock %}

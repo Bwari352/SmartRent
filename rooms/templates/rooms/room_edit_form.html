@@ -1,0 +1,37 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Edit room {{ room.room_number }} | SmartRent{% endblock %}
+
+{% block topbar_content %}
+    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
+    <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="button button-outline" type="submit">Log out</button>
+    </form>
+{% endblock %}
+
+{% block content %}
+<main class="auth-layout">
+    <section class="auth-card" aria-labelledby="page-title">
+        <p class="eyebrow">Room management</p>
+        <h1 id="page-title">Edit room {{ room.room_number }}</h1>
+        <p class="auth-intro">
+            Update room details for {{ room.property.property_name }}.
+            The property's ownership cannot be changed here.
+        </p>
+        <form
+            class="auth-form"
+            method="post"
+            action="{% url 'room_edit' room.id %}"
+            enctype="multipart/form-data"
+        >
+            {% csrf_token %}
+            {{ form.as_p }}
+            <button class="button button-full" type="submit">Save changes</button>
+        </form>
+        <p class="auth-footer">
+            <a href="{% url 'landlord_room_list' %}">Back to your rooms</a>
+        </p>
+    </section>
+</main>
+{% endblock %}

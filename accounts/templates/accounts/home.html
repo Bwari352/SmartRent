@@ -1,0 +1,36 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Overview | SmartRent{% endblock %}
+
+{% block topbar_content %}
+    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
+    <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="button button-outline" type="submit">Log out</button>
+    </form>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <aside class="sidebar" aria-label="Dashboard sidebar">
+        <p class="sidebar-label">Workspace</p>
+        <div class="sidebar-current" aria-current="page">
+            <span class="sidebar-icon" aria-hidden="true">⌂</span>
+            Overview
+        </div>
+        <p class="sidebar-note">Your SmartRent account at a glance.</p>
+    </aside>
+    <main class="dashboard-main">
+        <section class="welcome-panel" aria-labelledby="welcome-title">
+            <div class="welcome-copy">
+                <p class="eyebrow">Your campus, connected</p>
+                <h1 id="welcome-title">Welcome, {{ request.user.get_full_name|default:request.user.username }}</h1>
+                <p>You’re signed in to SmartRent. Your account overview is ready.</p>
+                <div class="account-summary">
+                    <span class="role-chip"> {{ request.user.get_role_display }}</span>
+                </div>
+            </div>
+        </section>
+    </main>
+</div>
+{% endblock %}

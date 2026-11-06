@@ -1,0 +1,82 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Accommodation | SmartRent{% endblock %}
+
+{% block topbar_content %}
+    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
+    <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="button button-outline" type="submit">Log out</button>
+    </form>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <aside class="sidebar" aria-label="Student navigation">
+        <p class="sidebar-label">Student workspace</p>
+        <a class="sidebar-link" href="{% url 'student_dashboard' %}">
+            <span class="sidebar-icon" aria-hidden="true">⌂</span>
+            Overview
+        </a>
+        <div class="sidebar-current" aria-current="page">Accommodation</div>
+        <a class="sidebar-link" href="{% url 'student_profile' %}">My profile</a>
+        <p class="sidebar-note">Find a place to live near campus.</p>
+    </aside>
+    <main class="dashboard-main">
+        {% if messages %}
+            <ul class="dashboard-messages" aria-live="polite">
+                {% for message in messages %}
+                    <li class="{{ message.tags }}">{{ message }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        <header class="dashboard-heading">
+            <p class="eyebrow">Student accommodation</p>
+            <h1>Find accommodation</h1>
+            <p>Explore approved properties and see their available rooms.</p>
+        </header>
+
+        {% if properties %}
+            <section class="dashboard-cards" aria-label="Approved properties">
+                {% for property in properties %}
+                    <article class="dashboard-card{% cycle '' ' dashboard-card-accent' %}">
+                        {% if property.property_image %}
+                            <img
+                                class="accommodation-cover"
+                                src="{{ property.property_image.url }}"
+                                alt="Cover photograph of {{ property.property_name }}"
+                            >
+                        {% endif %}
+                        <h2 class="dashboard-card-role">{{ property.property_name }}</h2>
+                        <p class="dashboard-card-note">{{ property.location }}</p>
+                        <p>{{ property.description|linebreaksbr }}</p>
+
+                        {% if property.images.all %}
+                            <h3>Gallery photographs</h3>
+                            <div class="accommodation-gallery">
+                                {% for property_image in property.images.all %}
+                                    <img
+                                        src="{{ property_image.image.url }}"
+                                        alt="Photograph of {{ property.property_name }}"
+                                    >
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+
+                        <p>
+                            <a
+                                class="button button-outline"
+                                href="{% url 'student_accommodation_detail' property.id %}"
+                            >View property and rooms</a>
+                        </p>
+                    </article>
+                {% endfor %}
+            </section>
+        {% else %}
+            <section class="dashboard-section">
+                <p class="dashboard-empty">There are no approved properties available to browse right now.</p>
+            </section>
+        {% endif %}
+    </main>
+</div>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10263f">
+    <title>{% block title %}SmartRent{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'accounts/css/accounts.css' %}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+    <header class="topbar">
+        <a class="brand" href="{% url 'home' %}" aria-label="SmartRent home">
+            <span class="brand-mark" aria-hidden="true">S</span>
+            <span class="brand-name">SmartRent</span>
+        </a>
+        <div class="topbar-content">
+            {% block topbar_content %}
+                <span class="topbar-caption">Campus living, better managed</span>
+            {% endblock %}
+        </div>
+    </header>
+    {% block content %}{% endblock %}
+</body>
+</html>

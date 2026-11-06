@@ -1,0 +1,31 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Deactivate room {{ room.room_number }} | SmartRent{% endblock %}
+
+{% block topbar_content %}
+    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
+    <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="button button-outline" type="submit">Log out</button>
+    </form>
+{% endblock %}
+
+{% block content %}
+<main class="auth-layout">
+    <section class="auth-card" aria-labelledby="page-title">
+        <p class="eyebrow">Room management</p>
+        <h1 id="page-title">Deactivate room {{ room.room_number }}?</h1>
+        <p class="auth-intro">
+            This will make the room inactive without deleting its details or image.
+            You can reactivate it later.
+        </p>
+        <form method="post" action="{% url 'room_deactivate' room.id %}">
+            {% csrf_token %}
+            <button class="button button-full" type="submit">Confirm deactivation</button>
+        </form>
+        <p class="auth-footer">
+            <a href="{% url 'landlord_room_list' %}">Cancel and return to your rooms</a>
+        </p>
+    </section>
+</main>
+{% endblock %}

@@ -1,0 +1,110 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}{{ property.property_name }} | SmartRent{% endblock %}
+
+{% block topbar_content %}
+    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
+    <a class="notification-link" href="{% url 'notification_list' %}" aria-label="Notifications, {{ unread_notification_count }} unread">
+        Notifications <span class="notification-count">{{ unread_notification_count }}</span>
+    </a>
+    <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="button button-outline" type="submit">Log out</button>
+    </form>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <aside class="sidebar" aria-label="Student navigation">
+        <p class="sidebar-label">Student workspace</p>
+        <a class="sidebar-link" href="{% url 'student_dashboard' %}">
+            <span class="sidebar-icon" aria-hidden="true">⌂</span>
+            Overview
+        </a>
+        <a class="sidebar-current" href="{% url 'student_accommodation_list' %}" aria-current="page">
+            Accommodation
+        </a>
+        <a class="sidebar-link" href="{% url 'student_profile' %}">My profile</a>
+        <p class="sidebar-note">Find a place to live near campus.</p>
+    </aside>
+    <main class="dashboard-main">
+        {% if messages %}
+            <ul class="dashboard-messages" aria-live="polite">
+                {% for message in messages %}
+                    <li class="{{ message.tags }}">{{ message }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        <header class="dashboard-heading">
+            <p class="eyebrow">Property details</p>
+            <h1>{{ property.property_name }}</h1>
+            <p>{{ property.location }}</p>
+        </header>
+
+        <section class="dashboard-section" aria-labelledby="property-description-heading">
+            <h2 id="property-description-heading">About this property</h2>
+            <p>{{ property.description|linebreaksbr }}</p>
+            {% if property.property_image %}
+                <h3>Cover photograph</h3>
+                <img
+                    class="accommodation-cover"
+                    src="{{ property.property_image.url }}"
+                    alt="Cover photograph of {{ property.property_name }}"
+                >
+            {% endif %}
+            {% if property.images.all %}
+                <h3>Gallery photographs</h3>
+                <div class="accommodation-gallery">
+                    {% for property_image in property.images.all %}
+                        <img
+                            src="{{ property_image.image.url }}"
+                            alt="Photograph of {{ property.property_name }}"
+                        >
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </section>
+
+        <section class="dashboard-section" aria-labelledby="available-rooms-heading">
+            <div class="dashboard-section-heading">
+                <h2 id="available-rooms-heading">Available rooms</h2>
+            </div>
+            {% if property.available_rooms %}
+                <div class="dashboard-cards">
+                    {% for room in property.available_rooms %}
+                        <article class="dashboard-card{% cycle '' ' dashboard-card-accent' %}">
+                            {% if room.room_image %}
+                                <img
+                                    class="room-photo"
+                                    src="{{ room.room_image.url }}"
+                                    alt="Photograph of room {{ room.room_number }}"
+                                >
+                            {% endif %}
+                            <h3 class="dashboard-card-role">Room {{ room.room_number }}</h3>
+                            <p class="dashboard-card-note">{{ room.get_category_display }}</p>
+                            <p class="dashboard-card-note">Capacity: {{ room.capacity }}</p>
+                            <p class="dashboard-card-note">Monthly rent: {{ room.monthly_rent }}</p>
+                            {% if has_active_allocation %}
+                                <p class="dashboard-card-note">You already have an active room allocation.</p>
+                            {% elif room.pk in pending_room_ids %}
+                                <p><span class="role-chip">Request pending</span></p>
+                            {% else %}
+                                <form method="post" action="{% url 'student_room_request_create' room.id %}">
+                                    {% csrf_token %}
+                                    <button class="button button-outline" type="submit">Request this room</button>
+                                </form>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="dashboard-empty">There are no available rooms in this property right now.</p>
+            {% endif %}
+        </section>
+
+        <p class="auth-footer">
+            <a href="{% url 'student_accommodation_list' %}">Back to accommodation</a>
+        </p>
+    </main>
+</div>
+{% endblock %}

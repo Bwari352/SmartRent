@@ -1,0 +1,104 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}{{ property.property_name }} | SmartRent{% endblock %}
+
+{% block topbar_content %}
+    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
+    <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="button button-outline" type="submit">Log out</button>
+    </form>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <aside class="sidebar" aria-label="Landlord navigation">
+        <p class="sidebar-label">Landlord workspace</p>
+        <a class="sidebar-link" href="{% url 'landlord_dashboard' %}">
+            <span class="sidebar-icon" aria-hidden="true">⌂</span>
+            Overview
+        </a>
+        <a class="sidebar-current" href="{% url 'landlord_property_list' %}" aria-current="page">My Properties</a>
+        <a class="sidebar-link" href="{% url 'property_register' %}">Register property</a>
+        <a class="sidebar-link" href="{% url 'landlord_room_list' %}">Rooms</a>
+        <p class="sidebar-note">Manage your campus rental activity.</p>
+    </aside>
+    <main class="dashboard-main">
+        <header class="dashboard-heading">
+            <p class="eyebrow">Property details</p>
+            <h1>{{ property.property_name }}</h1>
+            <p>{{ property.location }}</p>
+            <p><span class="role-chip">{{ property.get_approval_status_display }}</span></p>
+        </header>
+
+        <section class="dashboard-section" aria-labelledby="description-heading">
+            <div class="dashboard-section-heading">
+                <h2 id="description-heading">About this property</h2>
+                <a class="button button-outline" href="{% url 'landlord_property_edit' property.id %}">Edit Property</a>
+                <a class="button" href="{% url 'room_register' %}">Register a room</a>
+            </div>
+            <p>{{ property.description|linebreaksbr }}</p>
+            {% if property.property_image %}
+                <h3>Cover photograph</h3>
+                <img
+                    src="{{ property.property_image.url }}"
+                    alt="Cover photograph of {{ property.property_name }}"
+                    style="width: 100%; max-height: 420px; object-fit: cover; border-radius: 12px;"
+                >
+            {% endif %}
+            {% if property.images.all %}
+                <h3>Gallery photographs</h3>
+                <div class="dashboard-cards">
+                    {% for property_image in property.images.all %}
+                        <article class="dashboard-card">
+                            <img
+                                src="{{ property_image.image.url }}"
+                                alt="Photograph of {{ property.property_name }}"
+                                style="width: 100%; max-height: 240px; object-fit: cover; border-radius: 10px;"
+                            >
+                        </article>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </section>
+
+        <section class="dashboard-section" aria-labelledby="rooms-heading">
+            <div class="dashboard-section-heading">
+                <h2 id="rooms-heading">Rooms</h2>
+                <a class="text-link" href="{% url 'landlord_room_list' %}">View all your rooms</a>
+            </div>
+            {% if property.rooms.all %}
+                <div class="dashboard-cards">
+                    {% for room in property.rooms.all %}
+                        <article class="dashboard-card{% cycle '' ' dashboard-card-accent' %}">
+                            <h3 class="dashboard-card-role">Room {{ room.room_number }}</h3>
+                            <p class="dashboard-card-note">
+                                {{ room.get_category_display }} · Capacity {{ room.capacity }}
+                            </p>
+                            <p class="dashboard-card-note">
+                                Monthly rent: {{ room.monthly_rent }}
+                            </p>
+                            <p class="dashboard-card-note">
+                                Status: {{ room.get_status_display }}
+                            </p>
+                            <p>
+                                {% if room.is_active %}
+                                    <span class="role-chip">Active</span>
+                                {% else %}
+                                    <span class="role-chip">Inactive</span>
+                                {% endif %}
+                            </p>
+                        </article>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="dashboard-card-note">No rooms have been registered for this property yet.</p>
+            {% endif %}
+        </section>
+
+        <p class="auth-footer">
+            <a href="{% url 'landlord_property_list' %}">Back to My Properties</a>
+        </p>
+    </main>
+</div>
+{% endblock %}

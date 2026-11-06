@@ -1,0 +1,76 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Edit {{ property.property_name }} | SmartRent{% endblock %}
+
+{% block topbar_content %}
+    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
+    <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="button button-outline" type="submit">Log out</button>
+    </form>
+{% endblock %}
+
+{% block content %}
+<main class="auth-layout">
+    <section class="auth-card" aria-labelledby="page-title">
+        <p class="eyebrow">Property management</p>
+        <h1 id="page-title">Edit {{ property.property_name }}</h1>
+        <p class="auth-intro">
+            Update property details and photographs. Approval and inspection
+            decisions can only be changed by an administrator.
+        </p>
+        <p><span class="role-chip">{{ property.get_approval_status_display }}</span></p>
+        <form
+            class="auth-form"
+            method="post"
+            action="{% url 'landlord_property_edit' property.id %}"
+            enctype="multipart/form-data"
+        >
+            {% csrf_token %}
+            {% for field in form %}
+                {% if field.name == "property_image" %}
+                    <h2>Cover photograph</h2>
+                    {% if property.property_image %}
+                        <img
+                            src="{{ property.property_image.url }}"
+                            alt="Current cover photograph"
+                            style="width: 100%; max-height: 240px; object-fit: cover; border-radius: 10px;"
+                        >
+                        <p class="dashboard-card-note">
+                            Leave the replacement field empty to keep this cover photograph.
+                        </p>
+                    {% endif %}
+                {% elif field.name == "additional_images" %}
+                    <h2>Add gallery photographs</h2>
+                {% elif field.name == "remove_images" %}
+                    <h2>Existing gallery photographs</h2>
+                    {% for image in property.images.all %}
+                        <img
+                            src="{{ image.image.url }}"
+                            alt="Gallery photograph"
+                            style="width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px;"
+                        >
+                    {% empty %}
+                        <p class="dashboard-card-note">No additional photographs have been uploaded.</p>
+                    {% endfor %}
+                    <p class="dashboard-card-note">
+                        Select only photographs you want to remove. Unselected photographs will be kept.
+                    </p>
+                {% endif %}
+                <p>
+                    {{ field.label_tag }}
+                    {{ field }}
+                    {{ field.errors }}
+                    {% if field.help_text %}
+                        <small>{{ field.help_text }}</small>
+                    {% endif %}
+                </p>
+            {% endfor %}
+            <button class="button button-full" type="submit">Save changes</button>
+        </form>
+        <p class="auth-footer">
+            <a href="{% url 'landlord_property_detail' property.id %}">Cancel and return to property details</a>
+        </p>
+    </section>
+</main>
+{% endblock %}

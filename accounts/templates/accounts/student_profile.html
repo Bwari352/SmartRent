@@ -1,0 +1,42 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}My student profile | SmartRent{% endblock %}
+
+{% block topbar_content %}
+    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
+    <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="button button-outline" type="submit">Log out</button>
+    </form>
+{% endblock %}
+
+{% block content %}
+<main class="auth-layout">
+    <section class="auth-card" aria-labelledby="page-title">
+        <p class="eyebrow">Student information</p>
+        <h1 id="page-title">My profile</h1>
+        <p class="auth-intro">Review your registration number and update your profile details.</p>
+
+        {% if messages %}
+            <ul class="auth-messages" aria-live="polite">
+                {% for message in messages %}
+                    <li class="{{ message.tags }}">{{ message }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+
+        <div class="profile-identifier">
+            <span class="dashboard-card-label">Student registration number</span>
+            <strong>{{ profile.student_number|default:"Not assigned" }}</strong>
+            <span class="dashboard-card-note">Contact an administrator if this number needs to be assigned or corrected.</span>
+        </div>
+
+        <form class="auth-form" method="post">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <button class="button button-full" type="submit">Save profile</button>
+        </form>
+        <p class="auth-footer"><a href="{% url 'student_dashboard' %}">Back to student dashboard</a></p>
+    </section>
+</main>
+{% endblock %}

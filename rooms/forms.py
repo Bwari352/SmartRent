@@ -1,0 +1,213 @@
+from decimal import Decimal
+
+from django import forms
+
+from .models import Allocation, Property, PropertyImage, Room
+
+
+class MultipleFileInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class MultipleImageField(forms.ImageField):
+    widget = MultipleFileInput
+    default_error_messages = {
+        "invalid_image": (
+            "Each gallery upload must be a valid image. Remove any corrupted "
+            "or non-image files and try again."
+        ),
+    }
+
+    def clean(self, data, initial=None):
+        if not data:
+            return []
+
+        files = data if isinstance(data, (list, tuple)) else [data]
+        cleaned_files = []
+        for uploaded_file in files:
+            cleaned_files.append(super().clean(uploaded_file, initial))
+        return cleaned_files
+
+
+class PropertyRegistrationForm(forms.ModelForm):
+    additional_images = MultipleImageField(
+        label="Additional gallery photographs",
+        required=False,
+    )
+
+    def __init__(self, *args, landlord, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.landlord = landlord
+        self.fields["property_image"].label = "Cover photograph"
+
+    class Meta:
+        model = Property
+        fields = (
+            "property_name",
+            "location",
+            "description",
+            "property_image",
+        )
+        labels = {
+            "property_image": "Cover photograph",
+        }
+        widgets = {
+            "description": forms.Textarea(attrs={"rows": 5}),
+        }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        property_name = cleaned_data.get("property_name")
+        location = cleaned_data.get("location")
+
+        if property_name and location:
+            duplicates = Property.objects.filter(
+                landlord=self.landlord,
+                property_name__iexact=property_name,
+                location__iexact=location,
+            )
+            if self.instance.pk:
+                duplicates = duplicates.exclude(pk=self.instance.pk)
+            if duplicates.exists():
+                raise forms.ValidationError(
+                    "You have already registered a property with this name "
+                    "and location."
+                )
+
+        return cleaned_data
+
+
+class PropertyImageRemovalField(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, obj):
+        return obj.image.name.rsplit("/", 1)[-1]
+
+
+class PropertyUpdateForm(forms.ModelForm):
+    additional_images = MultipleImageField(
+        label="Add gallery photographs",
+        required=False,
+    )
+    remove_images = PropertyImageRemovalField(
+        queryset=PropertyImage.objects.none(),
+        label="Remove selected gallery photographs",
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+    )
+
+    def __init__(self, *args, landlord, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.landlord = landlord
+        self.fields["property_image"].label = "Cover photograph"
+        self.fields["remove_images"].queryset = self.instance.images.all()
+
+    class Meta:
+        model = Property
+        fields = (
+            "property_name",
+            "location",
+            "description",
+            "property_image",
+        )
+        labels = {
+            "property_image": "Cover photograph",
+        }
+        widgets = {
+            "description": forms.Textarea(attrs={"rows": 5}),
+        }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        property_name = cleaned_data.get("property_name")
+        location = cleaned_data.get("location")
+
+        if property_name and location:
+            duplicates = Property.objects.filter(
+                landlord=self.landlord,
+                property_name__iexact=property_name,
+                location__iexact=location,
+            ).exclude(pk=self.instance.pk)
+            if duplicates.exists():
+                raise forms.ValidationError(
+                    "You have already registered a property with this name "
+                    "and location."
+                )
+
+        return cleaned_data
+
+
+class RoomRegistrationForm(forms.ModelForm):
+    class Meta:
+        model = Room
+        fields = (
+            "property",
+            "room_number",
+            "category",
+            "capacity",
+            "monthly_rent",
+            "room_image",
+        )
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["property"].queryset = Property.objects.filter(
+            landlord=user,
+            approval_status=Property.ApprovalStatus.APPROVED,
+        )
+        self.fields["property"].empty_label = "Select an approved property"
+        self.fields["property"].help_text = (
+            "Only approved properties owned by you are available."
+        )
+
+    def clean_room_number(self):
+        room_number = self.cleaned_data["room_number"]
+        property_instance = self.cleaned_data.get("property")
+        if property_instance and Room.objects.filter(
+            property=property_instance,
+            room_number=room_number,
+        ).exists():
+            raise forms.ValidationError(
+                "A room with this number already exists in this property."
+            )
+        return room_number
+
+
+class RoomUpdateForm(forms.ModelForm):
+    monthly_rent = forms.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+    )
+
+    class Meta:
+        model = Room
+        fields = (
+            "room_number",
+            "category",
+            "capacity",
+            "monthly_rent",
+            "status",
+            "room_image",
+        )
+
+    def clean_capacity(self):
+        capacity = self.cleaned_data["capacity"]
+        active_allocation_count = Allocation.objects.filter(
+            room=self.instance,
+            active_student__isnull=False,
+        ).count()
+        if capacity < active_allocation_count:
+            raise forms.ValidationError(
+                "Capacity cannot be lower than the number of active room allocations."
+            )
+        return capacity
+
+    def clean_room_number(self):
+        room_number = self.cleaned_data["room_number"]
+        if Room.objects.filter(
+            property=self.instance.property,
+            room_number=room_number,
+        ).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError(
+                "A room with this number already exists in this property."
+            )
+        return room_number

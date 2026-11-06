@@ -1,0 +1,92 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Administrator dashboard | SmartRent{% endblock %}
+
+{% block topbar_content %}
+    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
+    <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="button button-outline" type="submit">Log out</button>
+    </form>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <aside class="sidebar" aria-label="Administrator navigation">
+        <p class="sidebar-label">Administrator</p>
+        <div class="sidebar-current" aria-current="page">
+            <span class="sidebar-icon" aria-hidden="true">⌂</span>
+            Overview
+        </div>
+        {% if can_review_applications %}
+            <a class="sidebar-link" href="{% url 'admin:accounts_landlordapplication_changelist' %}">
+                Landlord applications
+            </a>
+        {% endif %}
+        {% if can_manage_student_records %}
+            <a class="sidebar-link" href="{% url 'admin:accounts_studentprofile_changelist' %}">
+                Student records
+            </a>
+        {% endif %}
+        <p class="sidebar-note">Manage SmartRent campus operations.</p>
+    </aside>
+    <main class="dashboard-main">
+        <header class="dashboard-heading">
+            <p class="eyebrow">Administrator workspace</p>
+            <h1>Welcome, {{ request.user.get_full_name|default:request.user.username }}</h1>
+            <p>Review applications and monitor campus housing activity.</p>
+        </header>
+
+        <section class="dashboard-cards" aria-label="Application summary">
+            <article class="dashboard-card">
+                <p class="dashboard-card-label">Pending landlord applications</p>
+                <p class="dashboard-card-value">{{ pending_application_count }}</p>
+                {% if can_review_applications %}
+                    <a href="{% url 'admin:accounts_landlordapplication_changelist' %}">
+                        Review applications
+                    </a>
+                {% endif %}
+            </article>
+            <article class="dashboard-card dashboard-card-accent">
+                <p class="dashboard-card-label">Administrator</p>
+                <p class="dashboard-card-value dashboard-card-role">Campus operations</p>
+                <p class="dashboard-card-note">Your administrator workspace is ready.</p>
+            </article>
+        </section>
+
+        <section class="dashboard-section" aria-labelledby="recent-applications-title">
+            <div class="dashboard-section-heading">
+                <div>
+                    <p class="eyebrow">Latest activity</p>
+                    <h2 id="recent-applications-title">Recent landlord applications</h2>
+                </div>
+                {% if can_review_applications %}
+                    <a class="text-link" href="{% url 'admin:accounts_landlordapplication_changelist' %}">
+                        View all
+                    </a>
+                {% endif %}
+            </div>
+            {% if recent_applications %}
+                <ul class="application-list">
+                    {% for application in recent_applications %}
+                        <li class="application-row">
+                            <div class="application-main">
+                                <strong>{{ application.property_name }}</strong>
+                                <span>{{ application.user.username }} · {{ application.property_location }}</span>
+                            </div>
+                            <div class="application-meta">
+                                <span class="application-status">{{ application.user.get_approval_status_display }}</span>
+                                <time datetime="{{ application.application_date|date:'c' }}">
+                                    {{ application.application_date|date:"M j, Y" }}
+                                </time>
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="dashboard-empty">There are no landlord applications yet.</p>
+            {% endif %}
+        </section>
+    </main>
+</div>
+{% endblock %}

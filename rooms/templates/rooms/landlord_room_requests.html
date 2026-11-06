@@ -1,0 +1,103 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Room requests | SmartRent{% endblock %}
+
+{% block topbar_content %}
+    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
+    <a class="notification-link" href="{% url 'notification_list' %}" aria-label="Notifications, {{ unread_notification_count }} unread">
+        Notifications <span class="notification-count">{{ unread_notification_count }}</span>
+    </a>
+    <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="button button-outline" type="submit">Log out</button>
+    </form>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <aside class="sidebar" aria-label="Landlord navigation">
+        <p class="sidebar-label">Landlord workspace</p>
+        <a class="sidebar-link" href="{% url 'landlord_dashboard' %}">
+            <span class="sidebar-icon" aria-hidden="true">⌂</span>
+            Overview
+        </a>
+        <a class="sidebar-link" href="{% url 'landlord_property_list' %}">Properties</a>
+        <a class="sidebar-link" href="{% url 'landlord_room_list' %}">Rooms</a>
+        <div class="sidebar-current" aria-current="page">Room requests</div>
+        <p class="sidebar-note">Review requests for your properties.</p>
+    </aside>
+    <main class="dashboard-main">
+        {% if messages %}
+            <ul class="dashboard-messages" aria-live="polite">
+                {% for message in messages %}
+                    <li class="{{ message.tags }}">{{ message }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        <header class="dashboard-heading">
+            <p class="eyebrow">Property management</p>
+            <h1>Room requests</h1>
+            <p>Review and decide requests submitted for rooms you own.</p>
+        </header>
+
+        <section class="dashboard-section" aria-labelledby="landlord-requests-heading">
+            <h2 id="landlord-requests-heading">Request history</h2>
+            {% if room_requests %}
+                <div class="request-list">
+                    {% for room_request in room_requests %}
+                        <article class="request-card">
+                            <div>
+                                <h3>{{ room_request.student.get_full_name|default:room_request.student.username }}</h3>
+                                <p class="dashboard-card-note">
+                                    {{ room_request.student.email }}
+                                </p>
+                                <p>
+                                    Room {{ room_request.room.room_number }}
+                                    · {{ room_request.room.property.property_name }}
+                                    · {{ room_request.room.property.location }}
+                                </p>
+                                <p class="dashboard-card-note">
+                                    Submitted {{ room_request.submitted_at|date:"N j, Y, P" }}
+                                </p>
+                                {% if room_request.rejection_reason %}
+                                    <p class="request-reason">
+                                        Explanation: {{ room_request.rejection_reason }}
+                                    </p>
+                                {% endif %}
+                            </div>
+                            <div class="request-actions">
+                                <span class="role-chip">{{ room_request.get_status_display }}</span>
+                                {% if room_request.status == "PENDING" %}
+                                    <form
+                                        class="decision-form"
+                                        method="post"
+                                        action="{% url 'landlord_room_request_decide' room_request.id %}"
+                                    >
+                                        {% csrf_token %}
+                                        <label for="reason-{{ room_request.id }}">Rejection explanation (optional)</label>
+                                        <textarea
+                                            id="reason-{{ room_request.id }}"
+                                            name="rejection_reason"
+                                            rows="2"
+                                        ></textarea>
+                                        <div class="button-row">
+                                            <button class="button" type="submit" name="decision" value="APPROVED">
+                                                Approve and allocate
+                                            </button>
+                                            <button class="button button-outline" type="submit" name="decision" value="REJECTED">
+                                                Reject request
+                                            </button>
+                                        </div>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="dashboard-empty">There are no room requests for your properties yet.</p>
+            {% endif %}
+        </section>
+    </main>
+</div>
+{% endblock %}
