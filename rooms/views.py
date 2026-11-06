@@ -11,6 +11,8 @@ from django.views.decorators.http import require_POST
 from accounts.models import ApprovalStatus, User
 
 from .forms import (
+    MoveInForm,
+    MoveOutForm,
     PropertyRegistrationForm,
     PropertyUpdateForm,
     RoomRegistrationForm,
@@ -213,17 +215,165 @@ def landlord_property_detail(request, property_id):
     property_instance = get_object_or_404(
         Property.objects.filter(landlord=request.user).prefetch_related(
             "images",
-            "rooms",
+            Prefetch(
+                "rooms",
+                queryset=Room.objects.prefetch_related(
+                    Prefetch(
+                        "allocations",
+                        queryset=Allocation.objects.filter(
+                            active_student__isnull=False,
+                        ).select_related("student", "active_student"),
+                        to_attr="active_allocations",
+                    )
+                ),
+            ),
         ),
         pk=property_id,
     )
     return render(
         request,
         "rooms/property_detail.html",
-        {"property": property_instance},
+        {
+            "property": property_instance,
+            "today": timezone.localdate(),
+        },
     )
 
 
+@login_required
+@require_POST
+def landlord_record_move_in(request, allocation_id):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlords can record student move-ins."
+        )
+
+    with transaction.atomic():
+        allocation = get_object_or_404(
+            Allocation.objects.select_for_update().filter(
+                room__property__landlord=request.user,
+                active_student__isnull=False,
+            ),
+            pk=allocation_id,
+        )
+        if allocation.move_in_date is not None:
+            messages.error(request, "A move-in date has already been recorded.")
+            return redirect(
+                "landlord_property_detail",
+                property_id=allocation.room.property_id,
+            )
+
+        form = MoveInForm(request.POST)
+        if not form.is_valid():
+            errors = " ".join(
+                error
+                for field_errors in form.errors.values()
+                for error in field_errors
+            )
+            messages.error(request, errors)
+            return redirect(
+                "landlord_property_detail",
+                property_id=allocation.room.property_id,
+            )
+
+        allocation.move_in_date = form.cleaned_data["move_in_date"]
+        allocation.move_in_recorded_at = timezone.now()
+        allocation.save(
+            update_fields=("move_in_date", "move_in_recorded_at")
+        )
+
+    messages.success(request, "Student move-in date recorded.")
+    return redirect(
+        "landlord_property_detail",
+        property_id=allocation.room.property_id,
+    )
+
+@login_required
+@require_POST
+def landlord_record_move_out(request, allocation_id):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlords can record student move-outs."
+        )
+
+    with transaction.atomic():
+        allocation = get_object_or_404(
+            Allocation.objects.select_for_update().filter(
+                room__property__landlord=request.user,
+                active_student__isnull=False,
+            ).select_related("room"),
+            pk=allocation_id,
+        )
+
+        property_id = allocation.room.property_id
+
+        if allocation.move_in_date is None:
+            messages.error(
+                request,
+                "Move-in must be recorded before recording move-out.",
+            )
+            return redirect(
+                "landlord_property_detail",
+                property_id=property_id,
+            )
+
+        if allocation.move_out_date is not None:
+            messages.error(
+                request,
+                "A move-out date has already been recorded.",
+            )
+            return redirect(
+                "landlord_property_detail",
+                property_id=property_id,
+            )
+
+        form = MoveOutForm(
+            request.POST,
+            move_in_date=allocation.move_in_date,
+        )
+
+        if not form.is_valid():
+            errors = " ".join(
+                error
+                for field_errors in form.errors.values()
+                for error in field_errors
+            )
+            messages.error(request, errors)
+            return redirect(
+                "landlord_property_detail",
+                property_id=property_id,
+            )
+
+        allocation.move_out_date = form.cleaned_data["move_out_date"]
+        allocation.move_out_recorded_at = timezone.now()
+        allocation.active_student = None
+
+        allocation.save(
+            update_fields=(
+                "move_out_date",
+                "move_out_recorded_at",
+                "active_student",
+            )
+        )
+
+        _sync_room_status(allocation.room)
+
+    messages.success(
+        request,
+        "Student move-out recorded and room availability updated.",
+    )
+    return redirect(
+        "landlord_property_detail",
+        property_id=property_id,
+    )
+
+    
 @login_required
 def student_accommodation_list(request):
     if request.user.role != User.Role.STUDENT:

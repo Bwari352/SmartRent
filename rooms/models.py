@@ -189,6 +189,10 @@ class Allocation(models.Model):
         related_name="allocation",
     )
     allocated_at = models.DateTimeField(auto_now_add=True)
+    move_in_date = models.DateField(null=True, blank=True)
+    move_out_date = models.DateField(null=True, blank=True)
+    move_in_recorded_at = models.DateTimeField(null=True, blank=True)
+    move_out_recorded_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
         return "{} - {}".format(self.student, self.room)

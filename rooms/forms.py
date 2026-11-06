@@ -1,9 +1,47 @@
 from decimal import Decimal
 
 from django import forms
+from django.utils import timezone
 
 from .models import Allocation, Property, PropertyImage, Room
 
+
+class MoveInForm(forms.Form):
+    move_in_date = forms.DateField(
+        label="Actual move-in date",
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+
+    def clean_move_in_date(self):
+        move_in_date = self.cleaned_data["move_in_date"]
+        if move_in_date > timezone.localdate():
+            raise forms.ValidationError("Move-in date cannot be in the future.")
+        return move_in_date
+
+class MoveOutForm(forms.Form):
+    move_out_date = forms.DateField(
+        label="Actual move-out date",
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+
+    def __init__(self, *args, move_in_date=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.move_in_date = move_in_date
+
+    def clean_move_out_date(self):
+        move_out_date = self.cleaned_data["move_out_date"]
+
+        if move_out_date > timezone.localdate():
+            raise forms.ValidationError(
+                "Move-out date cannot be in the future."
+            )
+
+        if self.move_in_date and move_out_date < self.move_in_date:
+            raise forms.ValidationError(
+                "Move-out date cannot be earlier than the move-in date."
+            )
+
+        return move_out_date
 
 class MultipleFileInput(forms.ClearableFileInput):
     allow_multiple_selected = True

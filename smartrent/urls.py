@@ -19,6 +19,8 @@ from rooms.views import (
     landlord_property_detail,
     landlord_property_edit,
     landlord_property_list,
+    landlord_record_move_in,
+    landlord_record_move_out,
     landlord_room_list,
     property_register,
     room_deactivate,
@@ -64,6 +66,16 @@ urlpatterns = [
         'properties/<int:property_id>/',
         landlord_property_detail,
         name='landlord_property_detail',
+    ),
+    path(
+        'allocations/<int:allocation_id>/move-in/',
+        landlord_record_move_in,
+        name='landlord_record_move_in',
+    ),
+    path(
+    'allocations/<int:allocation_id>/move-out/',
+    landlord_record_move_out,
+    name='landlord_record_move_out',
     ),
     path(
         'properties/<int:property_id>/edit/',
