@@ -11,8 +11,12 @@ from django.views.decorators.http import require_POST
 from accounts.models import ApprovalStatus, User
 
 from .forms import (
+    AllocationCancellationForm,
+    AllocationCancellationDecisionForm,
+    MoveInDeadlineExtensionForm,
     MoveInForm,
     MoveOutForm,
+    NoShowReleaseForm,
     PropertyRegistrationForm,
     PropertyUpdateForm,
     RoomRegistrationForm,
@@ -20,6 +24,7 @@ from .forms import (
 )
 from .models import (
     Allocation,
+    AllocationCancellation,
     Notification,
     Property,
     PropertyImage,
@@ -373,7 +378,7 @@ def landlord_record_move_out(request, allocation_id):
         property_id=property_id,
     )
 
-    
+
 @login_required
 def student_accommodation_list(request):
     if request.user.role != User.Role.STUDENT:
@@ -512,18 +517,30 @@ def student_room_request_list(request):
         "room",
         "room__property",
     )
+
     allocation = (
         Allocation.objects.filter(active_student=request.user)
         .select_related("room", "room__property")
+        .prefetch_related("cancellation_requests")
         .first()
     )
+
+    has_pending_cancellation = False
+
+    if allocation:
+        has_pending_cancellation = allocation.cancellation_requests.filter(
+            status=AllocationCancellation.Status.PENDING
+        ).exists()
+
     return render(
         request,
         "rooms/student_room_requests.html",
-        {"room_requests": requests, "allocation": allocation},
+        {
+            "room_requests": requests,
+            "allocation": allocation,
+            "has_pending_cancellation": has_pending_cancellation,
+        },
     )
-
-
 @login_required
 @require_POST
 def student_room_request_cancel(request, request_id):
@@ -552,6 +569,66 @@ def student_room_request_cancel(request, request_id):
 
     return redirect("student_room_request_list")
 
+@login_required
+@require_POST
+def student_allocation_cancellation_request(request):
+    if request.user.role != User.Role.STUDENT:
+        raise PermissionDenied("Student access is required.")
+
+    form = AllocationCancellationForm(request.POST)
+
+    if not form.is_valid():
+        messages.error(
+            request,
+            "Please provide a valid cancellation reason (at least 10 characters).",
+        )
+        return redirect("student_room_request_list")
+
+    with transaction.atomic():
+        student = User.objects.select_for_update().get(pk=request.user.pk)
+
+        allocation = get_object_or_404(
+            Allocation.objects.select_for_update()
+            .filter(
+                active_student=student,
+                move_in_date__isnull=True,
+                released_at__isnull=True,
+                move_out_date__isnull=True,
+            )
+            .select_related("room__property"),
+        )
+
+        if allocation.cancellation_requests.filter(
+            status=AllocationCancellation.Status.PENDING
+        ).exists():
+            messages.error(
+                request,
+                "You already have a pending cancellation request.",
+            )
+            return redirect("student_room_request_list")
+
+        cancellation = AllocationCancellation.objects.create(
+            allocation=allocation,
+            reason=form.cleaned_data["reason"],
+        )
+
+        landlord = allocation.room.property.landlord
+
+        create_notification(
+            recipient=landlord,
+            title="Student cancellation request",
+            message=(
+                "{} has requested cancellation of their room allocation."
+                .format(student.get_full_name() or student.username)
+            ),
+        )
+
+    messages.success(
+        request,
+        "Your cancellation request has been submitted for landlord review. "
+        "Your room remains reserved until a decision is made.",
+    )
+    return redirect("student_room_request_list")
 
 @login_required
 def landlord_room_request_list(request):
@@ -748,6 +825,385 @@ def landlord_room_request_decide(request, request_id):
         "The room request was approved and the student has been allocated the room.",
     )
     return redirect("landlord_room_request_list")
+
+
+@login_required
+def landlord_allocation_cancellation_list(request):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlords can review allocation cancellations."
+        )
+
+    cancellation_requests = (
+        AllocationCancellation.objects.filter(
+            allocation__room__property__landlord=request.user,
+        )
+        .select_related(
+            "allocation",
+            "allocation__student",
+            "allocation__room",
+            "allocation__room__property",
+        )
+    )
+    return render(
+        request,
+        "rooms/landlord_allocation_cancellations.html",
+        {"cancellation_requests": cancellation_requests},
+    )
+
+@login_required
+def landlord_overdue_allocations(request):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlords can view overdue allocations."
+        )
+
+    overdue_allocations = (
+        Allocation.objects.filter(
+            room__property__landlord=request.user,
+            active_student__isnull=False,
+            move_in_date__isnull=True,
+            released_at__isnull=True,
+            move_in_deadline__lt=timezone.localdate(),
+        )
+        .exclude(
+            cancellation_requests__status=(
+                AllocationCancellation.Status.PENDING
+            )
+        )
+        .select_related(
+            "student",
+            "active_student",
+            "room",
+            "room__property",
+        )
+        .order_by("move_in_deadline")
+    )
+
+    return render(
+        request,
+        "rooms/landlord_overdue_allocations.html",
+        {
+            "overdue_allocations": overdue_allocations,
+            "today": timezone.localdate(),
+        },
+    )
+
+@login_required
+@require_POST
+def landlord_extend_move_in_deadline(request, allocation_id):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlords can extend move-in deadlines."
+        )
+
+    with transaction.atomic():
+        allocation = get_object_or_404(
+            Allocation.objects.select_for_update().select_related(
+                "student",
+                "room",
+                "room__property",
+            ),
+            pk=allocation_id,
+            room__property__landlord=request.user,
+            active_student__isnull=False,
+            released_at__isnull=True,
+            move_in_date__isnull=True,
+        )
+
+        has_pending_cancellation = allocation.cancellation_requests.filter(
+            status=AllocationCancellation.Status.PENDING
+        ).exists()
+
+        if has_pending_cancellation:
+            messages.error(
+                request,
+                "You cannot extend the deadline while a cancellation request is pending."
+            )
+            return redirect("landlord_overdue_allocations")
+
+        if (
+            allocation.move_in_deadline is None
+            or allocation.move_in_deadline >= timezone.localdate()
+        ):
+            messages.error(
+                request,
+                "This allocation is no longer overdue."
+            )
+            return redirect("landlord_overdue_allocations")
+
+        form = MoveInDeadlineExtensionForm(
+            request.POST,
+            current_deadline=allocation.move_in_deadline,
+        )
+
+        if not form.is_valid():
+            for error in form.errors.values():
+                for message in error:
+                    messages.error(request, message)
+            return redirect("landlord_overdue_allocations")
+
+        new_deadline = form.cleaned_data["move_in_deadline"]
+        allocation.move_in_deadline = new_deadline
+        allocation.save(update_fields=["move_in_deadline"])
+
+        student = allocation.student
+        message = (
+            "Your move-in deadline for {} has been extended to {}."
+            .format(
+                allocation.room,
+                new_deadline.strftime("%d %B %Y"),
+            )
+        )
+
+        create_notification(
+            recipient=student,
+            title="Move-in deadline extended",
+            message=message,
+            email_subject="Your move-in deadline has been extended",
+            email_message=message,
+        )
+
+    messages.success(request, "Move-in deadline extended successfully.")
+    return redirect("landlord_overdue_allocations")
+
+@login_required
+@require_POST
+def landlord_release_overdue_allocation(request, allocation_id):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlords can release overdue allocations."
+        )
+
+    form = NoShowReleaseForm(request.POST)
+
+    if not form.is_valid():
+        messages.error(
+            request,
+            "Please confirm the release and provide a valid reason."
+        )
+        return redirect("landlord_overdue_allocations")
+
+    with transaction.atomic():
+        allocation = get_object_or_404(
+            Allocation.objects.select_for_update().select_related(
+                "student",
+                "room",
+                "room__property",
+            ),
+            pk=allocation_id,
+            room__property__landlord=request.user,
+            active_student__isnull=False,
+            released_at__isnull=True,
+            move_in_date__isnull=True,
+        )
+
+        has_pending_cancellation = allocation.cancellation_requests.filter(
+            status=AllocationCancellation.Status.PENDING
+        ).exists()
+
+        if has_pending_cancellation:
+            messages.error(
+                request,
+                "This allocation has a pending cancellation request."
+            )
+            return redirect("landlord_overdue_allocations")
+
+        if (
+            allocation.move_in_deadline is None
+            or allocation.move_in_deadline >= timezone.localdate()
+        ):
+            messages.error(
+                request,
+                "Only overdue allocations can be released as no-shows."
+            )
+            return redirect("landlord_overdue_allocations")
+
+        student = allocation.student
+        room = allocation.room
+        release_reason = "No-show release: {}".format(
+            form.cleaned_data["reason"]
+        )
+
+        allocation.active_student = None
+        allocation.released_at = timezone.now()
+        allocation.release_reason = release_reason
+        allocation.save(
+            update_fields=(
+                "active_student",
+                "released_at",
+                "release_reason",
+            )
+        )
+
+        _sync_room_status(room)
+
+        message = (
+            "Your allocation for {} has been released by the landlord "
+            "because you did not move in by the agreed deadline."
+        ).format(room)
+
+        create_notification(
+            recipient=student,
+            title="Room allocation released",
+            message=message,
+            email_subject="Your room allocation has been released",
+            email_message=message,
+        )
+
+    messages.success(
+        request,
+        "The overdue allocation has been released and the room availability updated."
+    )
+    return redirect("landlord_overdue_allocations")
+
+@login_required
+@require_POST
+def landlord_allocation_cancellation_decide(request, cancellation_id):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlords can decide allocation cancellations."
+        )
+
+    form = AllocationCancellationDecisionForm(request.POST)
+    if not form.is_valid():
+        error_messages = " ".join(
+            error
+            for field_errors in form.errors.values()
+            for error in field_errors
+        )
+        messages.error(request, error_messages)
+        return redirect("landlord_allocation_cancellation_list")
+
+    cancellation_reference = (
+        AllocationCancellation.objects.filter(
+            pk=cancellation_id,
+            allocation__room__property__landlord=request.user,
+        )
+        .values("allocation_id", "allocation__student_id")
+        .first()
+    )
+    if cancellation_reference is None:
+        raise Http404("Allocation cancellation request not found.")
+
+    with transaction.atomic():
+        student = User.objects.select_for_update().get(
+            pk=cancellation_reference["allocation__student_id"],
+        )
+        allocation = get_object_or_404(
+            Allocation.objects.select_for_update()
+            .filter(
+                pk=cancellation_reference["allocation_id"],
+                room__property__landlord=request.user,
+            )
+            .select_related("room"),
+        )
+        room = get_object_or_404(
+            Room.objects.select_for_update(),
+            pk=allocation.room_id,
+        )
+        cancellation = get_object_or_404(
+            AllocationCancellation.objects.select_for_update().filter(
+                allocation=allocation,
+            ),
+            pk=cancellation_id,
+        )
+
+        if cancellation.status != AllocationCancellation.Status.PENDING:
+            messages.error(
+                request,
+                "This cancellation request has already been decided.",
+            )
+            return redirect("landlord_allocation_cancellation_list")
+
+        if (
+            allocation.active_student_id != student.pk
+            or allocation.released_at is not None
+        ):
+            messages.error(
+                request,
+                "This allocation is no longer active and cannot be reviewed.",
+            )
+            return redirect("landlord_allocation_cancellation_list")
+        
+        if allocation.move_in_date is not None:
+            messages.error(
+                request,
+                "This student has already moved in. The cancellation request can no longer be reviewed.",
+            )
+            return redirect("landlord_allocation_cancellation_list")
+
+        now = timezone.now()
+        decision = form.cleaned_data["decision"]
+        response = form.cleaned_data["response"].strip()
+        cancellation.status = decision
+        cancellation.reviewed_at = now
+        cancellation.landlord_response = response
+        cancellation.save(
+            update_fields=("status", "reviewed_at", "landlord_response")
+        )
+
+        room_label = "Room {}".format(room.room_number)
+        property_name = room.property.property_name
+        if decision == AllocationCancellation.Status.APPROVED:
+            allocation.active_student = None
+            allocation.released_at = now
+            allocation.release_reason = (
+                "Cancellation approved by landlord: {}".format(response)
+            )
+            allocation.save(
+                update_fields=(
+                    "active_student",
+                    "released_at",
+                    "release_reason",
+                )
+            )
+            _sync_room_status(room)
+            notification_title = "Allocation cancellation approved"
+            notification_message = (
+                "Your cancellation request for {} at {} was approved. "
+                "Your room allocation has been released. Landlord response: {}"
+            ).format(room_label, property_name, response)
+            success_message = (
+                "Cancellation request approved and allocation released."
+            )
+            email_subject = "SmartRent: Allocation cancellation approved"
+        else:
+            notification_title = "Allocation cancellation rejected"
+            notification_message = (
+                "Your cancellation request for {} at {} was rejected. "
+                "Your room allocation remains active. Landlord response: {}"
+            ).format(room_label, property_name, response)
+            success_message = (
+                "Cancellation request rejected. The student's allocation remains active."
+            )
+            email_subject = "SmartRent: Allocation cancellation update"
+
+        create_notification(
+            recipient=student,
+            title=notification_title,
+            message=notification_message,
+            email_subject=email_subject,
+            email_message=notification_message,
+        )
+
+    messages.success(request, success_message)
+    return redirect("landlord_allocation_cancellation_list")
 
 
 @login_required

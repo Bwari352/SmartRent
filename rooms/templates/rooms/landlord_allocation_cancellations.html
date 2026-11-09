@@ -1,0 +1,111 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Allocation cancellations | SmartRent{% endblock %}
+
+{% block topbar_content %}
+    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
+    <a class="notification-link" href="{% url 'notification_list' %}" aria-label="Notifications, {{ unread_notification_count }} unread">
+        Notifications <span class="notification-count">{{ unread_notification_count }}</span>
+    </a>
+    <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="button button-outline" type="submit">Log out</button>
+    </form>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <aside class="sidebar" aria-label="Landlord navigation">
+        <p class="sidebar-label">Landlord workspace</p>
+        <a class="sidebar-link" href="{% url 'landlord_dashboard' %}">
+            <span class="sidebar-icon" aria-hidden="true">⌂</span>
+            Overview
+        </a>
+        <a class="sidebar-link" href="{% url 'landlord_property_list' %}">Properties</a>
+        <a class="sidebar-link" href="{% url 'landlord_room_list' %}">Rooms</a>
+        <a class="sidebar-link" href="{% url 'landlord_room_request_list' %}">Room requests</a>
+        <div class="sidebar-current" aria-current="page">Cancellation requests</div>
+        <p class="sidebar-note">Review cancellation requests for your properties.</p>
+    </aside>
+
+    <main class="dashboard-main">
+        {% if messages %}
+            <ul class="dashboard-messages" aria-live="polite">
+                {% for message in messages %}
+                    <li class="{{ message.tags }}">{{ message }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+
+        <header class="dashboard-heading">
+            <p class="eyebrow">Property management</p>
+            <h1>Allocation cancellation requests</h1>
+            <p>Review cancellation requests from students allocated to your properties.</p>
+        </header>
+
+        <section class="dashboard-section" aria-labelledby="cancellation-requests-heading">
+            <h2 id="cancellation-requests-heading">Request history</h2>
+            {% if cancellation_requests %}
+                <div class="request-list">
+                    {% for cancellation in cancellation_requests %}
+                        <article class="request-card">
+                            <div>
+                                <h3>{{ cancellation.allocation.student.get_full_name|default:cancellation.allocation.student.username }}</h3>
+                                <p>
+                                    {{ cancellation.allocation.room.property.property_name }}
+                                    · Room {{ cancellation.allocation.room.room_number }}
+                                </p>
+                                <p class="dashboard-card-note">
+                                    Requested {{ cancellation.requested_at|date:"N j, Y, P" }}
+                                </p>
+                                <p><strong>Reason:</strong> {{ cancellation.reason }}</p>
+                                {% if cancellation.landlord_response %}
+                                    <p class="request-reason">
+                                        <strong>Landlord response:</strong>
+                                        {{ cancellation.landlord_response }}
+                                    </p>
+                                {% endif %}
+                            </div>
+                            <div class="request-actions">
+                                <span class="role-chip">{{ cancellation.get_status_display }}</span>
+                                {% if cancellation.status == "PENDING" %}
+                                    <form
+                                        class="decision-form"
+                                        method="post"
+                                        action="{% url 'landlord_allocation_cancellation_decide' cancellation.id %}"
+                                    >
+                                        {% csrf_token %}
+                                        <label for="response-{{ cancellation.id }}">
+                                            Explain your decision to the student
+                                        </label>
+                                        <textarea
+                                            id="response-{{ cancellation.id }}"
+                                            name="response"
+                                            rows="3"
+                                            minlength="10"
+                                            maxlength="2000"
+                                            required
+                                        ></textarea>
+                                        <div class="button-row">
+                                            <button class="button" type="submit" name="decision" value="APPROVED">
+                                                Approve cancellation
+                                            </button>
+                                            <button class="button button-outline" type="submit" name="decision" value="REJECTED">
+                                                Reject cancellation
+                                            </button>
+                                        </div>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="dashboard-empty">
+                    There are no allocation cancellation requests for your properties.
+                </p>
+            {% endif %}
+        </section>
+    </main>
+</div>
+{% endblock %}

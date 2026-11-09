@@ -2,6 +2,8 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.utils import timezone
+from datetime import timedelta
 
 
 class Property(models.Model):
@@ -162,7 +164,8 @@ class RoomRequest(models.Model):
             self.get_status_display(),
         )
 
-
+def default_move_in_deadline():
+    return timezone.localdate() + timedelta(days=7)
 class Allocation(models.Model):
     student = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -193,11 +196,105 @@ class Allocation(models.Model):
     move_out_date = models.DateField(null=True, blank=True)
     move_in_recorded_at = models.DateTimeField(null=True, blank=True)
     move_out_recorded_at = models.DateTimeField(null=True, blank=True)
+    released_at = models.DateTimeField(null=True, blank=True)
+    release_reason = models.TextField(blank=True)
+
+    move_in_deadline = models.DateField(
+        default=default_move_in_deadline,
+        null=True,
+        blank=True,
+    )
+    
+    @property
+    def is_overdue(self):
+        has_pending_cancellation = self.cancellation_requests.filter(
+            status="PENDING"
+        ).exists()
+
+        return (
+            self.active_student_id is not None
+            and self.move_in_date is None
+            and self.released_at is None
+            and not has_pending_cancellation
+            and self.move_in_deadline is not None
+            and timezone.localdate() > self.move_in_deadline
+        )
 
     def __str__(self):
         return "{} - {}".format(self.student, self.room)
 
+class AllocationCancellation(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
 
+    allocation = models.ForeignKey(
+        Allocation,
+        on_delete=models.PROTECT,
+        related_name="cancellation_requests",
+    )
+    reason = models.TextField()
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    requested_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    landlord_response = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ("-requested_at",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("allocation",),
+                condition=models.Q(status="PENDING"),
+                name="unique_pending_cancellation_per_allocation",
+            ),
+        )
+
+    def __str__(self):
+        return "{} - {}".format(
+            self.allocation.student,
+            self.get_status_display(),
+        )
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
+    allocation = models.ForeignKey(
+        Allocation,
+        on_delete=models.PROTECT,
+        related_name="cancellation_requests",
+    )
+    reason = models.TextField()
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    requested_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    landlord_response = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ("-requested_at",)
+    
+    constraints = (
+      models.UniqueConstraint(
+        fields=("allocation",),
+        condition=models.Q(status="PENDING"),
+        name="unique_pending_cancellation_per_allocation",
+       ),
+    )
+
+    def __str__(self):
+        return "{} - {}".format(
+            self.allocation.student,
+            self.get_status_display(),
+        )
 class Notification(models.Model):
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,

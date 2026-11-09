@@ -43,6 +43,69 @@ class MoveOutForm(forms.Form):
 
         return move_out_date
 
+class AllocationCancellationForm(forms.Form):
+    reason = forms.CharField(
+        label="Reason for cancellation",
+        widget=forms.Textarea(attrs={
+            "rows": 4,
+            "placeholder": "Explain why you need to cancel your allocation.",
+        }),
+        min_length=10,
+        max_length=2000,
+    )
+
+
+class AllocationCancellationDecisionForm(forms.Form):
+    decision = forms.ChoiceField(
+        choices=(
+            ("APPROVED", "Approve"),
+            ("REJECTED", "Reject"),
+        ),
+    )
+    response = forms.CharField(
+        label="Response to the student",
+        widget=forms.Textarea(attrs={"rows": 3}),
+        min_length=10,
+        max_length=2000,
+    )
+
+class MoveInDeadlineExtensionForm(forms.Form):
+    move_in_deadline = forms.DateField(
+        label="New move-in deadline",
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+
+    def __init__(self, *args, current_deadline=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.current_deadline = current_deadline
+
+    def clean_move_in_deadline(self):
+        new_deadline = self.cleaned_data["move_in_deadline"]
+
+        if new_deadline <= timezone.localdate():
+            raise forms.ValidationError(
+                "The new deadline must be a future date."
+            )
+
+        if self.current_deadline and new_deadline <= self.current_deadline:
+            raise forms.ValidationError(
+                "The new deadline must be later than the current deadline."
+            )
+
+        return new_deadline
+
+class NoShowReleaseForm(forms.Form):
+    confirm_release = forms.BooleanField(
+        required=True,
+        label="I confirm that I want to release this allocation."
+    )
+
+    reason = forms.CharField(
+        label="Reason for release",
+        min_length=5,
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
 class MultipleFileInput(forms.ClearableFileInput):
     allow_multiple_selected = True
 

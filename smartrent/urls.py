@@ -29,11 +29,17 @@ from rooms.views import (
     room_register,
     student_accommodation_detail,
     student_accommodation_list,
+    student_allocation_cancellation_request,
     student_room_request_cancel,
     student_room_request_create,
     student_room_request_list,
     landlord_room_request_decide,
     landlord_room_request_list,
+    landlord_allocation_cancellation_decide,
+    landlord_allocation_cancellation_list,
+    landlord_overdue_allocations,
+    landlord_extend_move_in_deadline,
+    landlord_release_overdue_allocation,
     notification_list,
     notification_mark_read,
 )
@@ -133,6 +139,11 @@ urlpatterns = [
         name='student_room_request_cancel',
     ),
     path(
+        'accounts/student/allocations/cancel/',
+        student_allocation_cancellation_request,
+        name='student_allocation_cancellation_request',
+    ),
+    path(
         'accounts/student/rooms/<int:room_id>/request/',
         student_room_request_create,
         name='student_room_request_create',
@@ -146,6 +157,31 @@ urlpatterns = [
         'accounts/landlord/room-requests/<int:request_id>/decide/',
         landlord_room_request_decide,
         name='landlord_room_request_decide',
+    ),
+    path(
+        'accounts/landlord/allocation-cancellations/',
+        landlord_allocation_cancellation_list,
+        name='landlord_allocation_cancellation_list',
+    ),
+    path(
+        'accounts/landlord/allocation-cancellations/<int:cancellation_id>/decide/',
+        landlord_allocation_cancellation_decide,
+        name='landlord_allocation_cancellation_decide',
+    ),
+    path(
+        'accounts/landlord/overdue-allocations/',
+        landlord_overdue_allocations,
+        name='landlord_overdue_allocations',
+    ),
+    path(
+        'accounts/landlord/allocations/<int:allocation_id>/extend-deadline/',
+        landlord_extend_move_in_deadline,
+        name='landlord_extend_move_in_deadline',
+    ),
+    path(
+        'accounts/landlord/allocations/<int:allocation_id>/release-no-show/',
+        landlord_release_overdue_allocation,
+        name='landlord_release_overdue_allocation',
     ),
     path(
         'accounts/notifications/',

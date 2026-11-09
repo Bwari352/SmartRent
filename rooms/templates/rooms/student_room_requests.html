@@ -1,98 +1,178 @@
-{% extends "accounts/base.html" %}
-
-{% block title %}My room requests | SmartRent{% endblock %}
-
-{% block topbar_content %}
-    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
-    <a class="notification-link" href="{% url 'notification_list' %}" aria-label="Notifications, {{ unread_notification_count }} unread">
-        Notifications <span class="notification-count">{{ unread_notification_count }}</span>
-    </a>
-    <form method="post" action="{% url 'logout' %}">
-        {% csrf_token %}
-        <button class="button button-outline" type="submit">Log out</button>
-    </form>
-{% endblock %}
-
-{% block content %}
+{% extends "accounts/base.html" %} {% block title %}My room requests |
+SmartRent{% endblock %} {% block topbar_content %}
+<span class="dashboard-topbar-user"
+  >{{ request.user.get_full_name|default:request.user.username }}</span
+>
+<a
+  class="notification-link"
+  href="{% url 'notification_list' %}"
+  aria-label="Notifications, {{ unread_notification_count }} unread"
+>
+  Notifications
+  <span class="notification-count">{{ unread_notification_count }}</span>
+</a>
+<form method="post" action="{% url 'logout' %}">
+  {% csrf_token %}
+  <button class="button button-outline" type="submit">Log out</button>
+</form>
+{% endblock %} {% block content %}
 <div class="dashboard">
-    <aside class="sidebar" aria-label="Student navigation">
-        <p class="sidebar-label">Student workspace</p>
-        <a class="sidebar-link" href="{% url 'student_dashboard' %}">
-            <span class="sidebar-icon" aria-hidden="true">⌂</span>
-            Overview
-        </a>
-        <a class="sidebar-link" href="{% url 'student_accommodation_list' %}">Accommodation</a>
-        <div class="sidebar-current" aria-current="page">My room requests</div>
-        <a class="sidebar-link" href="{% url 'student_profile' %}">My profile</a>
-    </aside>
-    <main class="dashboard-main">
-        {% if messages %}
-            <ul class="dashboard-messages" aria-live="polite">
-                {% for message in messages %}
-                    <li class="{{ message.tags }}">{{ message }}</li>
-                {% endfor %}
-            </ul>
-        {% endif %}
-        <header class="dashboard-heading">
-            <p class="eyebrow">Room requests</p>
-            <h1>My room requests</h1>
-            <p>Track pending, approved, rejected, and cancelled requests.</p>
-        </header>
+  <aside class="sidebar" aria-label="Student navigation">
+    <p class="sidebar-label">Student workspace</p>
+    <a class="sidebar-link" href="{% url 'student_dashboard' %}">
+      <span class="sidebar-icon" aria-hidden="true">⌂</span>
+      Overview
+    </a>
+    <a class="sidebar-link" href="{% url 'student_accommodation_list' %}"
+      >Accommodation</a
+    >
+    <div class="sidebar-current" aria-current="page">My room requests</div>
+    <a class="sidebar-link" href="{% url 'student_profile' %}">My profile</a>
+  </aside>
+  <main class="dashboard-main">
+    {% if messages %}
+    <ul class="dashboard-messages" aria-live="polite">
+      {% for message in messages %}
+      <li class="{{ message.tags }}">{{ message }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <header class="dashboard-heading">
+      <p class="eyebrow">Room requests</p>
+      <h1>My room requests</h1>
+      <p>Track pending, approved, rejected, and cancelled requests.</p>
+    </header>
 
-        {% if allocation %}
-            <section class="dashboard-section" aria-labelledby="allocation-heading">
-                <h2 id="allocation-heading">Active allocation</h2>
-                <p>
-                    Room {{ allocation.room.room_number }} at
-                    {{ allocation.room.property.property_name }}
-                    · {{ allocation.room.property.location }}
-                </p>
-            </section>
-        {% endif %}
+    {% if allocation %}
+    <section class="dashboard-section" aria-labelledby="allocation-heading">
+      <h2 id="allocation-heading">Active allocation</h2>
 
-        <section class="dashboard-section" aria-labelledby="request-history-heading">
-            <h2 id="request-history-heading">Request history</h2>
-            {% if room_requests %}
-                <div class="request-list">
-                    {% for room_request in room_requests %}
-                        <article class="request-card">
-                            <div>
-                                <h3>Room {{ room_request.room.room_number }}</h3>
-                                <p class="dashboard-card-note">
-                                    {{ room_request.room.property.property_name }}
-                                    · {{ room_request.room.property.location }}
-                                </p>
-                                <p class="dashboard-card-note">
-                                    Submitted {{ room_request.submitted_at|date:"N j, Y, P" }}
-                                </p>
-                                {% if room_request.rejection_reason %}
-                                    <p class="request-reason">
-                                        Landlord explanation: {{ room_request.rejection_reason }}
-                                    </p>
-                                {% endif %}
-                            </div>
-                            <div class="request-actions">
-                                <span class="role-chip">{{ room_request.get_status_display }}</span>
-                                {% if room_request.status == "PENDING" %}
-                                    <form
-                                        method="post"
-                                        action="{% url 'student_room_request_cancel' room_request.id %}"
-                                    >
-                                        {% csrf_token %}
-                                        <button class="button button-outline" type="submit">
-                                            Cancel request
-                                        </button>
-                                    </form>
-                                {% endif %}
-                            </div>
-                        </article>
-                    {% endfor %}
-                </div>
-            {% else %}
-                <p class="dashboard-empty">You have not submitted any room requests.</p>
-                <p><a class="button button-outline" href="{% url 'student_accommodation_list' %}">Browse accommodation</a></p>
+      <p>
+        Room {{ allocation.room.room_number }} at
+        {{allocation.room.property.property_name }} ·
+        {{allocation.room.property.location }}
+      </p>
+
+      <h3>Cancellation history</h3>
+
+      {% for cancellation in allocation.cancellation_requests.all %}
+      <article class="request-card">
+        <p>
+          <strong>Submitted:</strong>
+          {{ cancellation.requested_at|date:"N j, Y, P" }}
+        </p>
+
+        <p><strong>Reason:</strong> {{ cancellation.reason }}</p>
+
+        <p>
+          <strong>Status:</strong>
+          {{ cancellation.get_status_display }}
+        </p>
+
+        {% if cancellation.landlord_response %}
+        <p>
+          <strong>Landlord response:</strong>
+          {{ cancellation.landlord_response }}
+        </p>
+        {% endif %}
+      </article>
+      {% empty %}
+      <p class="dashboard-empty">You have not requested cancellation.</p>
+      {% endfor %}
+
+      {% if not allocation.move_in_date %}
+        {% if has_pending_cancellation %}
+          <p>
+            Your cancellation request is awaiting landlord review. Your room remains
+            reserved.
+          </p>
+        {% else %}
+          <h3>Request allocation cancellation</h3>
+
+          <form
+            method="post"
+            action="{% url 'student_allocation_cancellation_request' %}"
+          >
+            {% csrf_token %}
+
+            <label for="cancellation-reason"> Reason for cancellation </label>
+
+            <textarea
+              id="cancellation-reason"
+              name="reason"
+              rows="4"
+              minlength="10"
+              maxlength="2000"
+              required
+              placeholder="Explain why you need to cancel your allocation."
+            ></textarea>
+
+            <button class="button button-outline" type="submit">
+              Submit cancellation request
+            </button>
+          </form>
+        {% endif %}
+      {% else %}
+        <p>
+          Cancellation requests are unavailable after move-in. Please contact your
+          landlord about moving out.
+        </p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    <section
+      class="dashboard-section"
+      aria-labelledby="request-history-heading"
+    >
+      <h2 id="request-history-heading">Request history</h2>
+      {% if room_requests %}
+      <div class="request-list">
+        {% for room_request in room_requests %}
+        <article class="request-card">
+          <div>
+            <h3>Room {{ room_request.room.room_number }}</h3>
+            <p class="dashboard-card-note">
+              {{ room_request.room.property.property_name }} ·
+              {{room_request.room.property.location }}
+            </p>
+            <p class="dashboard-card-note">
+              Submitted {{ room_request.submitted_at|date:"N j, Y, P" }}
+            </p>
+            {% if room_request.rejection_reason %}
+            <p class="request-reason">
+              Landlord explanation: {{ room_request.rejection_reason }}
+            </p>
             {% endif %}
-        </section>
-    </main>
+          </div>
+          <div class="request-actions">
+            <span class="role-chip">{{ room_request.get_status_display }}</span>
+            {% if room_request.status == "PENDING" %}
+            <form
+              method="post"
+              action="{% url 'student_room_request_cancel' room_request.id %}"
+            >
+              {% csrf_token %}
+              <button class="button button-outline" type="submit">
+                Cancel request
+              </button>
+            </form>
+            {% endif %}
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="dashboard-empty">You have not submitted any room requests.</p>
+      <p>
+        <a
+          class="button button-outline"
+          href="{% url 'student_accommodation_list' %}"
+          >Browse accommodation</a
+        >
+      </p>
+      {% endif %}
+    </section>
+  </main>
 </div>
 {% endblock %}
