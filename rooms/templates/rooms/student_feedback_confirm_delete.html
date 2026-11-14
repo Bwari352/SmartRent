@@ -1,0 +1,50 @@
+{% extends "accounts/base.html" %} {% block title %}Delete feedback | SmartRent{% endblock %} {% block topbar_content %}
+<span class="dashboard-topbar-user"
+  >{{ request.user.get_full_name|default:request.user.username }}</span
+>
+<a
+  class="notification-link"
+  href="{% url 'notification_list' %}"
+  aria-label="Notifications, {{ unread_notification_count }} unread"
+>
+  Notifications
+  <span class="notification-count">{{ unread_notification_count }}</span>
+</a>
+<form method="post" action="{% url 'logout' %}">
+  {% csrf_token %}
+  <button class="button button-outline" type="submit">Log out</button>
+</form>
+{% endblock %} {% block content %}
+<div class="dashboard">
+  <aside class="sidebar" aria-label="Student navigation">
+    <p class="sidebar-label">Student workspace</p>
+    <a class="sidebar-link" href="{% url 'student_dashboard' %}">Overview</a>
+    <a class="sidebar-link" href="{% url 'student_feedback_list' %}"
+      >Student Feedback</a
+    >
+  </aside>
+  <main class="dashboard-main">
+    <header class="dashboard-heading">
+      <p class="eyebrow">Student workspace / Feedback</p>
+      <h1>Delete feedback?</h1>
+      <p>This action cannot be undone.</p>
+    </header>
+    <section class="dashboard-section" aria-labelledby="delete-feedback-heading">
+      <h2 id="delete-feedback-heading">
+        {{ feedback.property.property_name }}
+      </h2>
+      <p><strong>Rating:</strong> {{ feedback.rating }} / 5 stars</p>
+      <p>{{ feedback.comments|linebreaksbr }}</p>
+      <form method="post" class="request-actions">
+        {% csrf_token %}
+        <a
+          class="button button-outline"
+          href="{% url 'student_feedback_list' %}"
+          >Keep feedback</a
+        >
+        <button class="button" type="submit">Delete feedback</button>
+      </form>
+    </section>
+  </main>
+</div>
+{% endblock %}

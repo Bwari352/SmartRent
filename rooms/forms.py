@@ -3,7 +3,167 @@ from decimal import Decimal
 from django import forms
 from django.utils import timezone
 
-from .models import Allocation, Property, PropertyImage, Room
+from .models import (
+    Allocation,
+    Feedback,
+    MaintenanceTicket,
+    Notice,
+    Property,
+    PropertyImage,
+    Room,
+)
+
+
+class MaintenanceTicketForm(forms.ModelForm):
+    class Meta:
+        model = MaintenanceTicket
+        fields = ("subject", "description")
+        labels = {
+            "subject": "Issue subject",
+            "description": "Describe the maintenance issue",
+        }
+        widgets = {
+            "subject": forms.TextInput(
+                attrs={
+                    "class": "maintenance-ticket-input",
+                    "placeholder": "For example, leaking bathroom tap",
+                    "autocomplete": "off",
+                }
+            ),
+            "description": forms.Textarea(
+                attrs={
+                    "class": "maintenance-ticket-input",
+                    "rows": 7,
+                    "placeholder": (
+                        "Describe what is happening, where it is, and when "
+                        "you first noticed it."
+                    ),
+                }
+            ),
+        }
+
+
+class MaintenanceTicketManagementForm(forms.ModelForm):
+    class Meta:
+        model = MaintenanceTicket
+        fields = ("status", "landlord_response")
+        labels = {
+            "status": "Ticket status",
+            "landlord_response": "Response to the student",
+        }
+        widgets = {
+            "status": forms.Select(
+                attrs={"class": "maintenance-ticket-input"}
+            ),
+            "landlord_response": forms.Textarea(
+                attrs={
+                    "class": "maintenance-ticket-input",
+                    "rows": 5,
+                    "placeholder": (
+                        "Share an update or explain the work completed."
+                    ),
+                }
+            ),
+        }
+
+
+class NoticeForm(forms.ModelForm):
+    class Meta:
+        model = Notice
+        fields = ("property", "title", "message", "publication_date")
+        labels = {
+            "property": "Property",
+            "title": "Notice title",
+            "message": "Notice message",
+            "publication_date": "Publication date",
+        }
+        widgets = {
+            "property": forms.Select(
+                attrs={"class": "maintenance-ticket-input"}
+            ),
+            "title": forms.TextInput(
+                attrs={
+                    "class": "maintenance-ticket-input",
+                    "placeholder": "Enter a clear notice title",
+                }
+            ),
+            "message": forms.Textarea(
+                attrs={
+                    "class": "maintenance-ticket-input",
+                    "rows": 7,
+                    "placeholder": "Write the information students need.",
+                }
+            ),
+            "publication_date": forms.DateInput(
+                attrs={
+                    "class": "maintenance-ticket-input",
+                    "type": "date",
+                }
+            ),
+        }
+
+    def __init__(self, *args, landlord, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["property"].queryset = Property.objects.filter(
+            landlord=landlord,
+        )
+        self.fields["property"].empty_label = "Select one of your properties"
+
+
+class FeedbackForm(forms.ModelForm):
+    rating = forms.TypedChoiceField(
+        choices=tuple((value, "{} star{}".format(
+            value,
+            "" if value == 1 else "s",
+        )) for value in range(1, 6)),
+        coerce=int,
+        label="Rating",
+        widget=forms.Select(
+            attrs={"class": "maintenance-ticket-input"}
+        ),
+    )
+    comments = forms.CharField(
+        min_length=10,
+        max_length=3000,
+        label="Comments",
+        widget=forms.Textarea(
+            attrs={
+                "rows": 7,
+                "class": "maintenance-ticket-input",
+                "placeholder": (
+                    "Share what is working well or what could be improved."
+                ),
+            }
+        ),
+    )
+
+    class Meta:
+        model = Feedback
+        fields = ("rating", "comments")
+        widgets = {
+            "rating": forms.Select(
+                attrs={"class": "maintenance-ticket-input"}
+            ),
+        }
+
+
+class FeedbackResponseForm(forms.ModelForm):
+    landlord_response = forms.CharField(
+        min_length=3,
+        max_length=2000,
+        label="Response to the student",
+        widget=forms.Textarea(
+            attrs={
+                "rows": 4,
+                "class": "maintenance-ticket-input",
+                "placeholder": "Respond to the student's feedback.",
+            }
+        ),
+    )
+
+    class Meta:
+        model = Feedback
+        fields = ("landlord_response",)
 
 
 class MoveInForm(forms.Form):

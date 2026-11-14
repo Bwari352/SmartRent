@@ -1,0 +1,105 @@
+{% extends "accounts/base.html" %} {% block title %}Student Feedback | SmartRent{% endblock %} {% block topbar_content %}
+<span class="dashboard-topbar-user"
+  >{{ request.user.get_full_name|default:request.user.username }}</span
+>
+<a
+  class="notification-link"
+  href="{% url 'notification_list' %}"
+  aria-label="Notifications, {{ unread_notification_count }} unread"
+>
+  Notifications
+  <span class="notification-count">{{ unread_notification_count }}</span>
+</a>
+<form method="post" action="{% url 'logout' %}">
+  {% csrf_token %}
+  <button class="button button-outline" type="submit">Log out</button>
+</form>
+{% endblock %} {% block content %}
+<div class="dashboard">
+  <aside class="sidebar" aria-label="Landlord navigation">
+    <p class="sidebar-label">Landlord workspace</p>
+    <a class="sidebar-link" href="{% url 'landlord_dashboard' %}">
+      <span class="sidebar-icon" aria-hidden="true">⌂</span>
+      Overview
+    </a>
+    <a class="sidebar-link" href="{% url 'landlord_notice_list' %}"
+      >Notice board</a
+    >
+    <div class="sidebar-current" aria-current="page">Student Feedback</div>
+    <p class="sidebar-note">Review feedback about your properties.</p>
+  </aside>
+  <main class="dashboard-main">
+    {% if messages %}
+    <ul class="dashboard-messages" aria-live="polite">
+      {% for message in messages %}
+      <li class="{{ message.tags }}">{{ message }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <header class="dashboard-heading">
+      <p class="eyebrow">Property management</p>
+      <h1>Student Feedback</h1>
+      <p>Feedback is shown only for properties you own.</p>
+    </header>
+
+    <section class="dashboard-section" aria-labelledby="landlord-feedback-heading">
+      <h2 id="landlord-feedback-heading">Feedback received</h2>
+      {% if feedback_items %}
+      <div class="request-list">
+        {% for feedback in feedback_items %}
+        <article class="request-card" id="feedback-{{ feedback.id }}">
+          <div>
+            <h3>
+              {{ feedback.student.get_full_name|default:feedback.student.username }}
+            </h3>
+            <p>
+              <strong>Property:</strong> {{ feedback.property.property_name }}
+            </p>
+            <p><strong>Rating:</strong> {{ feedback.rating }} / 5 stars</p>
+            <p>{{ feedback.comments|linebreaksbr }}</p>
+            <p class="dashboard-card-note">
+              Submitted {{ feedback.created_at|date:"N j, Y, P" }}
+            </p>
+            {% if feedback.landlord_response %}
+            <p class="request-reason">
+              <strong>Your response:</strong>
+              {{ feedback.landlord_response|linebreaksbr }}
+            </p>
+            {% endif %}
+          </div>
+          <form
+            class="maintenance-ticket-form"
+            method="post"
+            action="{% url 'landlord_feedback_respond' feedback.id %}"
+          >
+            {% csrf_token %}
+            <div class="form-group">
+              <label for="response-{{ feedback.id }}"
+                >Respond to this student</label
+              >
+              <textarea
+                class="maintenance-ticket-input"
+                id="response-{{ feedback.id }}"
+                name="landlord_response"
+                rows="4"
+                minlength="3"
+                maxlength="2000"
+                required
+              >{{ feedback.landlord_response }}</textarea>
+            </div>
+            <button class="button button-outline" type="submit">
+              Save response
+            </button>
+          </form>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="dashboard-empty">
+        No students have submitted feedback about your properties yet.
+      </p>
+      {% endif %}
+    </section>
+  </main>
+</div>
+{% endblock %}

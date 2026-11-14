@@ -1,0 +1,105 @@
+{% extends "accounts/base.html" %} {% block title %}Submit maintenance request |
+SmartRent{% endblock %} {% block topbar_content %}
+<span class="dashboard-topbar-user"
+  >{{ request.user.get_full_name|default:request.user.username }}</span
+>
+<a
+  class="notification-link"
+  href="{% url 'notification_list' %}"
+  aria-label="Notifications, {{ unread_notification_count }} unread"
+>
+  Notifications
+  <span class="notification-count">{{ unread_notification_count }}</span>
+</a>
+<form method="post" action="{% url 'logout' %}">
+  {% csrf_token %}
+  <button class="button button-outline" type="submit">Log out</button>
+</form>
+{% endblock %} {% block content %}
+<div class="dashboard">
+  <aside class="sidebar" aria-label="Student navigation">
+    <p class="sidebar-label">Student workspace</p>
+    <a class="sidebar-link" href="{% url 'student_dashboard' %}">Overview</a>
+    <a class="sidebar-link" href="{% url 'student_accommodation_list' %}"
+      >Accommodation</a
+    >
+    <a class="sidebar-link" href="{% url 'student_room_request_list' %}"
+      >My room requests</a
+    >
+    <div class="sidebar-current" aria-current="page">Maintenance requests</div>
+    <p class="sidebar-note">Your campus living at a glance.</p>
+  </aside>
+
+  <main class="dashboard-main">
+    {% if messages %}
+    <ul class="dashboard-messages maintenance-ticket-messages" aria-live="polite">
+      {% for message in messages %}
+      <li class="{{ message.tags }}">{{ message }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    <header class="dashboard-heading">
+      <p class="eyebrow">Student services / Maintenance</p>
+      <h1>Report a maintenance issue</h1>
+      <p>
+        Tell your property manager what needs attention. We'll keep your request
+        associated with your allocated room.
+      </p>
+    </header>
+
+    <section class="dashboard-section">
+      <div class="dashboard-card">
+        <p class="dashboard-card-label">Your allocated accommodation</p>
+        <h2>{{ allocation.room.property.property_name }}</h2>
+        <p class="dashboard-card-note">
+          Room {{ allocation.room.room_number }}
+        </p>
+      </div>
+    </section>
+
+    <section class="dashboard-section" aria-labelledby="ticket-form-heading">
+      <h2 id="ticket-form-heading">Issue details</h2>
+      <p>
+        Provide enough information to help the property manager understand the
+        problem.
+      </p>
+
+      <form method="post" class="maintenance-ticket-form">
+        {% csrf_token %}
+
+        <div
+          class="form-group{% if form.subject.errors %} has-error{% endif %}"
+        >
+          <label for="{{ form.subject.id_for_label }}">Issue subject</label>
+          {{ form.subject }} {% for error in form.subject.errors %}
+          <p class="form-error" id="subject-error">{{ error }}</p>
+          {% endfor %}
+        </div>
+
+        <div
+          class="form-group{% if form.description.errors %} has-error{% endif %}"
+        >
+          <label for="{{ form.description.id_for_label }}"
+            >Describe the maintenance issue</label
+          >
+          {{ form.description }} {% for error in form.description.errors %}
+          <p class="form-error" id="description-error">{{ error }}</p>
+          {% endfor %}
+        </div>
+
+        {% for error in form.non_field_errors %}
+        <p class="form-error form-error-summary">{{ error }}</p>
+        {% endfor %}
+
+        <div class="request-actions">
+          <a class="button button-outline" href="{% url 'student_dashboard' %}"
+            >Cancel</a
+          >
+          <button class="button" type="submit">Submit request</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</div>
+{% endblock %}

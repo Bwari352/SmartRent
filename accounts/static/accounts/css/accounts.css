@@ -590,6 +590,75 @@ a:focus-visible,
     font-size: 20px;
 }
 
+.maintenance-ticket-form {
+    max-width: 720px;
+    margin-top: 24px;
+}
+
+.maintenance-ticket-form .form-group {
+    margin-bottom: 22px;
+}
+
+.maintenance-ticket-form label {
+    display: block;
+    margin-bottom: 7px;
+    color: var(--navy-soft);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.maintenance-ticket-input {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 14px;
+    border: 1px solid #cbd6e0;
+    border-radius: 10px;
+    outline: none;
+    background: var(--white);
+    color: var(--ink);
+    font: inherit;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.maintenance-ticket-input::placeholder {
+    color: #8492a1;
+}
+
+.maintenance-ticket-input:focus {
+    border-color: var(--teal);
+    box-shadow: 0 0 0 3px rgb(19 139 135 / 14%);
+}
+
+textarea.maintenance-ticket-input {
+    min-height: 180px;
+    resize: vertical;
+}
+
+.maintenance-ticket-form .has-error .maintenance-ticket-input {
+    border-color: var(--danger);
+}
+
+.maintenance-ticket-form .form-error {
+    margin: 7px 0 0;
+    color: var(--danger);
+    font-size: 13px;
+}
+
+.maintenance-ticket-form .form-error-summary {
+    margin: 0 0 18px;
+    padding: 11px 13px;
+    border: 1px solid #f1c6cb;
+    border-radius: 8px;
+    background: #fff5f5;
+}
+
+.maintenance-ticket-messages .error {
+    border-color: #f1c6cb;
+    background: #fff5f5;
+    color: var(--danger);
+}
+
 .application-list {
     margin: 0;
     padding: 0;

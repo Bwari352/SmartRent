@@ -41,6 +41,19 @@
                             <div>
                                 <h2>{{ notification.title }}</h2>
                                 <p>{{ notification.message }}</p>
+                                {% if notification.link_url %}
+                                    <p>
+                                        <a href="{{ notification.link_url }}">
+                                            View related page
+                                        </a>
+                                    </p>
+                                {% elif notification.notice_id %}
+                                    <p>
+                                        <a href="{% url 'student_notice_board' %}#notice-{{ notification.notice_id }}">
+                                            View this notice
+                                        </a>
+                                    </p>
+                                {% endif %}
                                 <p class="dashboard-card-note">
                                     {{ notification.created_at|date:"N j, Y, P" }}
                                     {% if notification.is_read %}· Read{% else %}· Unread{% endif %}

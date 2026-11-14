@@ -1,0 +1,81 @@
+{% extends "accounts/base.html" %} {% block title %}Notice board | SmartRent{% endblock %} {% block topbar_content %}
+<span class="dashboard-topbar-user"
+  >{{ request.user.get_full_name|default:request.user.username }}</span
+>
+<a
+  class="notification-link"
+  href="{% url 'notification_list' %}"
+  aria-label="Notifications, {{ unread_notification_count }} unread"
+>
+  Notifications
+  <span class="notification-count">{{ unread_notification_count }}</span>
+</a>
+<form method="post" action="{% url 'logout' %}">
+  {% csrf_token %}
+  <button class="button button-outline" type="submit">Log out</button>
+</form>
+{% endblock %} {% block content %}
+<div class="dashboard">
+  <aside class="sidebar" aria-label="Student navigation">
+    <p class="sidebar-label">Student workspace</p>
+    <a class="sidebar-link" href="{% url 'student_dashboard' %}">
+      <span class="sidebar-icon" aria-hidden="true">⌂</span>
+      Overview
+    </a>
+    <a class="sidebar-link" href="{% url 'student_accommodation_list' %}"
+      >Accommodation</a
+    >
+    <a class="sidebar-link" href="{% url 'student_room_request_list' %}"
+      >My room requests</a
+    >
+    <a
+      class="sidebar-link"
+      href="{% url 'student_maintenance_ticket_list' %}"
+      >My Maintenance Requests</a
+    >
+    <div class="sidebar-current" aria-current="page">Notice board</div>
+    <a class="sidebar-link" href="{% url 'student_profile' %}">My profile</a>
+    <p class="sidebar-note">Updates for your campus accommodation.</p>
+  </aside>
+
+  <main class="dashboard-main">
+    {% if messages %}
+    <ul class="dashboard-messages" aria-live="polite">
+      {% for message in messages %}
+      <li class="{{ message.tags }}">{{ message }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    <header class="dashboard-heading">
+      <p class="eyebrow">Student workspace / Notices</p>
+      <h1>Notice board</h1>
+      <p>Updates from the landlord for your allocated property.</p>
+    </header>
+
+    <section class="dashboard-section" aria-labelledby="student-notices-heading">
+      <h2 id="student-notices-heading">Property notices</h2>
+      {% if notices %}
+      <div class="request-list">
+        {% for notice in notices %}
+        <article class="request-card" id="notice-{{ notice.id }}">
+          <div>
+            <h3>{{ notice.title }}</h3>
+            <p class="dashboard-card-note">
+              {{ notice.property.property_name }} · Published
+              {{ notice.publication_date|date:"N j, Y" }}
+            </p>
+            <p>{{ notice.message|linebreaksbr }}</p>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="dashboard-empty">
+        There are no published notices for your allocated property.
+      </p>
+      {% endif %}
+    </section>
+  </main>
+</div>
+{% endblock %}

@@ -1,0 +1,79 @@
+{% extends "accounts/base.html" %} {% block title %}{{ page_title }} | SmartRent{% endblock %} {% block topbar_content %}
+<span class="dashboard-topbar-user"
+  >{{ request.user.get_full_name|default:request.user.username }}</span
+>
+<a
+  class="notification-link"
+  href="{% url 'notification_list' %}"
+  aria-label="Notifications, {{ unread_notification_count }} unread"
+>
+  Notifications
+  <span class="notification-count">{{ unread_notification_count }}</span>
+</a>
+<form method="post" action="{% url 'logout' %}">
+  {% csrf_token %}
+  <button class="button button-outline" type="submit">Log out</button>
+</form>
+{% endblock %} {% block content %}
+<div class="dashboard">
+  <aside class="sidebar" aria-label="Landlord navigation">
+    <p class="sidebar-label">Landlord workspace</p>
+    <a class="sidebar-link" href="{% url 'landlord_dashboard' %}">
+      <span class="sidebar-icon" aria-hidden="true">⌂</span>
+      Overview
+    </a>
+    <a class="sidebar-link" href="{% url 'landlord_property_list' %}"
+      >Properties</a
+    >
+    <a class="sidebar-link" href="{% url 'landlord_room_list' %}">Rooms</a>
+    <a class="sidebar-link" href="{% url 'landlord_notice_list' %}"
+      >Notice board</a
+    >
+    <p class="sidebar-note">Share updates with students in your properties.</p>
+  </aside>
+
+  <main class="dashboard-main">
+    {% if messages %}
+    <ul class="dashboard-messages" aria-live="polite">
+      {% for message in messages %}
+      <li class="{{ message.tags }}">{{ message }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    <header class="dashboard-heading">
+      <p class="eyebrow">Property management / Notice board</p>
+      <h1>{{ page_title }}</h1>
+      <p>Choose one of your properties and provide the notice details.</p>
+    </header>
+
+    <section class="dashboard-section" aria-labelledby="notice-form-heading">
+      <h2 id="notice-form-heading">Notice details</h2>
+      <form method="post" class="maintenance-ticket-form">
+        {% csrf_token %}
+        {% for field in form %}
+        <div class="form-group{% if field.errors %} has-error{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% for error in field.errors %}
+          <p class="form-error">{{ error }}</p>
+          {% endfor %}
+          {% if field.help_text %}
+          <p class="dashboard-card-note">{{ field.help_text }}</p>
+          {% endif %}
+        </div>
+        {% endfor %}
+        {% for error in form.non_field_errors %}
+        <p class="form-error form-error-summary">{{ error }}</p>
+        {% endfor %}
+        <div class="request-actions">
+          <a class="button button-outline" href="{% url 'landlord_notice_list' %}"
+            >Cancel</a
+          >
+          <button class="button" type="submit">Save notice</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</div>
+{% endblock %}

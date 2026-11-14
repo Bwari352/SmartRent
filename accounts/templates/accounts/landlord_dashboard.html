@@ -46,9 +46,17 @@ SmartRent{% endblock %} {% block topbar_content %}
     <a class="sidebar-link" href="{% url 'landlord_overdue_allocations' %}"
       >Overdue allocations</a
     >
-    <a class="sidebar-link" href="#tenants">Tenants</a>
+    <a class="sidebar-link" href="#students">Students</a>
+    <a class="sidebar-link" href="{% url 'landlord_notice_list' %}"
+      >Notice board</a
+    >
+    <a class="sidebar-link" href="{% url 'landlord_feedback_list' %}"
+      >Student Feedback</a
+    >
     <a class="sidebar-link" href="#rent-payments">Rent payments</a>
-    <a class="sidebar-link" href="#maintenance-requests"
+    <a
+      class="sidebar-link"
+      href="{% url 'landlord_maintenance_ticket_list' %}"
       >Maintenance requests</a
     >
     <p class="sidebar-note">Manage your campus rental activity.</p>
@@ -66,7 +74,7 @@ SmartRent{% endblock %} {% block topbar_content %}
       <h1>
         Welcome, {{ request.user.get_full_name|default:request.user.username }}
       </h1>
-      <p>Your property and tenant management tools will be available here.</p>
+      <p>Your property and student management tools will be available here.</p>
     </header>
 
     <section class="dashboard-cards" aria-label="Landlord dashboard sections">
@@ -96,11 +104,11 @@ SmartRent{% endblock %} {% block topbar_content %}
         >
         <a class="button" href="{% url 'room_register' %}">Add Room</a>
       </article>
-      <article class="dashboard-card" id="tenants">
-        <p class="dashboard-card-label">Tenants</p>
-        <p class="dashboard-card-role">Tenant overview</p>
+      <article class="dashboard-card" id="students">
+        <p class="dashboard-card-label">Students</p>
+        <p class="dashboard-card-role">Student overview</p>
         <p class="dashboard-card-note">
-          Tenant information will be available here.
+          Student information will be available here.
         </p>
         <span class="role-chip">Coming soon</span>
       </article>
@@ -156,7 +164,35 @@ SmartRent{% endblock %} {% block topbar_content %}
         <p class="dashboard-card-note">
           Maintenance request tools will be available here.
         </p>
-        <span class="role-chip">Coming soon</span>
+        <a
+          class="button button-outline"
+          href="{% url 'landlord_maintenance_ticket_list' %}"
+          >Manage maintenance requests</a
+        >
+      </article>
+      <article class="dashboard-card dashboard-card-accent" id="notice-board">
+        <p class="dashboard-card-label">Notice board</p>
+        <p class="dashboard-card-role">Share property updates</p>
+        <p class="dashboard-card-note">
+          Create and manage notices for students in your properties.
+        </p>
+        <a
+          class="button button-outline"
+          href="{% url 'landlord_notice_list' %}"
+          >Manage notices</a
+        >
+      </article>
+      <article class="dashboard-card" id="student-feedback">
+        <p class="dashboard-card-label">Student Feedback</p>
+        <p class="dashboard-card-role">Listen to your students</p>
+        <p class="dashboard-card-note">
+          Review ratings and respond to feedback for your properties.
+        </p>
+        <a
+          class="button button-outline"
+          href="{% url 'landlord_feedback_list' %}"
+          >View student feedback</a
+        >
       </article>
     </section>
   </main>

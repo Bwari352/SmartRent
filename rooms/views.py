@@ -5,18 +5,24 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Prefetch, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts.models import ApprovalStatus, User
 
 from .forms import (
     AllocationCancellationForm,
     AllocationCancellationDecisionForm,
+    FeedbackForm,
+    FeedbackResponseForm,
+    MaintenanceTicketManagementForm,
+    MaintenanceTicketForm,
     MoveInDeadlineExtensionForm,
     MoveInForm,
     MoveOutForm,
     NoShowReleaseForm,
+    NoticeForm,
     PropertyRegistrationForm,
     PropertyUpdateForm,
     RoomRegistrationForm,
@@ -25,13 +31,45 @@ from .forms import (
 from .models import (
     Allocation,
     AllocationCancellation,
+    Feedback,
+    MaintenanceTicket,
     Notification,
+    Notice,
     Property,
     PropertyImage,
     Room,
     RoomRequest,
 )
 from .notifications import create_notification
+from .notice_notifications import notify_students_about_notice
+
+
+def _landlord_maintenance_tickets(user):
+    return MaintenanceTicket.objects.filter(
+        allocation__room__property__landlord=user,
+    ).select_related(
+        "allocation",
+        "allocation__student",
+        "allocation__room",
+        "allocation__room__property",
+    )
+
+
+def _landlord_notices(user):
+    return Notice.objects.filter(
+        property__landlord=user,
+    ).select_related("property")
+
+
+def _student_active_moved_in_allocations(user):
+    return Allocation.objects.filter(
+        active_student=user,
+        room_request__status=RoomRequest.Status.APPROVED,
+        move_in_date__isnull=False,
+        move_in_date__lte=timezone.localdate(),
+        move_out_date__isnull=True,
+        released_at__isnull=True,
+    ).select_related("room", "room__property")
 
 
 def _sync_room_status(room):
@@ -541,6 +579,591 @@ def student_room_request_list(request):
             "has_pending_cancellation": has_pending_cancellation,
         },
     )
+
+
+@login_required
+def student_maintenance_ticket_create(request):
+    if request.user.role != User.Role.STUDENT:
+        raise PermissionDenied("Student access is required.")
+
+    allocation = (
+        Allocation.objects.filter(active_student=request.user)
+        .select_related("room", "room__property")
+        .first()
+    )
+    if allocation is None:
+        messages.error(
+            request,
+            "You need an active room allocation to submit a maintenance "
+            "ticket.",
+        )
+        return redirect("student_room_request_list")
+
+    if request.method == "POST":
+        form = MaintenanceTicketForm(request.POST)
+        if form.is_valid():
+            with transaction.atomic():
+                allocation = (
+                    Allocation.objects.select_for_update()
+                    .filter(active_student=request.user)
+                    .select_related("room", "room__property")
+                    .first()
+                )
+                if allocation is None:
+                    messages.error(
+                        request,
+                        "You need an active room allocation to submit a "
+                        "maintenance ticket.",
+                    )
+                    return redirect("student_room_request_list")
+
+                if (
+                    allocation.room_request.status
+                    != RoomRequest.Status.APPROVED
+                    or allocation.move_in_date is None
+                    or allocation.move_out_date is not None
+                    or allocation.released_at is not None
+                ):
+                    messages.error(
+                        request,
+                        "Maintenance reporting becomes available after your "
+                        "approved room allocation has been recorded and you "
+                        "have moved in.",
+                    )
+                    return redirect("student_room_request_list")
+
+                unresolved_statuses = (
+                    MaintenanceTicket.Status.OPEN,
+                    MaintenanceTicket.Status.IN_PROGRESS,
+                )
+                duplicate_exists = MaintenanceTicket.objects.filter(
+                    allocation=allocation,
+                    status__in=unresolved_statuses,
+                    subject__iexact=form.cleaned_data["subject"],
+                    description__iexact=form.cleaned_data["description"],
+                ).exists()
+                if duplicate_exists:
+                    messages.error(
+                        request,
+                        "This issue has already been reported and is still "
+                        "being handled.",
+                    )
+                else:
+                    ticket = form.save(commit=False)
+                    ticket.allocation = allocation
+                    ticket.save()
+                    messages.success(
+                        request,
+                        "Your maintenance ticket has been submitted.",
+                    )
+                    return redirect("student_maintenance_ticket_create")
+
+    else:
+        form = MaintenanceTicketForm()
+
+    if (
+        allocation.room_request.status != RoomRequest.Status.APPROVED
+        or allocation.move_in_date is None
+        or allocation.move_out_date is not None
+        or allocation.released_at is not None
+    ):
+        messages.error(
+            request,
+            "Maintenance reporting becomes available after your approved "
+            "room allocation has been recorded and you have moved in.",
+        )
+        return redirect("student_room_request_list")
+
+    return render(
+        request,
+        "rooms/student_maintenance_ticket_form.html",
+        {"form": form, "allocation": allocation},
+    )
+
+
+@login_required
+def student_maintenance_ticket_list(request):
+    if request.user.role != User.Role.STUDENT:
+        raise PermissionDenied("Student access is required.")
+
+    tickets = (
+        MaintenanceTicket.objects.filter(
+            allocation__student=request.user,
+        )
+        .select_related(
+            "allocation",
+            "allocation__room",
+            "allocation__room__property",
+        )
+        .order_by("-created_at")
+    )
+    return render(
+        request,
+        "rooms/student_maintenance_tickets.html",
+        {"tickets": tickets},
+    )
+
+
+@login_required
+def landlord_maintenance_ticket_list(request):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlord accounts can view maintenance tickets."
+        )
+
+    tickets = _landlord_maintenance_tickets(request.user).order_by(
+        "-created_at"
+    )
+    return render(
+        request,
+        "rooms/landlord_maintenance_tickets.html",
+        {"tickets": tickets},
+    )
+
+
+@login_required
+def landlord_maintenance_ticket_detail(request, ticket_id):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlords can review maintenance tickets."
+        )
+
+    ticket = get_object_or_404(
+        _landlord_maintenance_tickets(request.user),
+        pk=ticket_id,
+    )
+    form = MaintenanceTicketManagementForm(instance=ticket)
+    return render(
+        request,
+        "rooms/landlord_maintenance_ticket_detail.html",
+        {"ticket": ticket, "form": form},
+    )
+
+
+@login_required
+@require_POST
+def landlord_maintenance_ticket_update(request, ticket_id):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlords can update maintenance tickets."
+        )
+
+    ticket = get_object_or_404(
+        _landlord_maintenance_tickets(request.user),
+        pk=ticket_id,
+    )
+    form = MaintenanceTicketManagementForm(request.POST, instance=ticket)
+    if not form.is_valid():
+        error_messages = " ".join(
+            error
+            for field_errors in form.errors.values()
+            for error in field_errors
+        )
+        messages.error(
+            request,
+            error_messages or "Please provide a valid status and response.",
+        )
+        return redirect(
+            "landlord_maintenance_ticket_detail",
+            ticket_id=ticket.pk,
+        )
+
+    form.save()
+    messages.success(
+        request,
+        "Maintenance ticket updated successfully.",
+    )
+    return redirect(
+        "landlord_maintenance_ticket_detail",
+        ticket_id=ticket.pk,
+    )
+
+
+@login_required
+def student_notice_board(request):
+    if request.user.role != User.Role.STUDENT:
+        raise PermissionDenied("Student access is required.")
+
+    today = timezone.localdate()
+    notices = (
+        Notice.objects.filter(
+            property__rooms__allocations__active_student=request.user,
+            property__rooms__allocations__room_request__status=(
+                RoomRequest.Status.APPROVED
+            ),
+            property__rooms__allocations__move_in_date__isnull=False,
+            property__rooms__allocations__move_in_date__lte=today,
+            property__rooms__allocations__move_out_date__isnull=True,
+            property__rooms__allocations__released_at__isnull=True,
+            publication_date__lte=today,
+        )
+        .select_related("property")
+        .distinct()
+        .order_by("-publication_date", "-pk")
+    )
+    return render(
+        request,
+        "rooms/student_notice_board.html",
+        {"notices": notices},
+    )
+
+
+@login_required
+def landlord_notice_list(request):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlord accounts can manage notices."
+        )
+
+    notices = _landlord_notices(request.user).order_by(
+        "-publication_date",
+        "-pk",
+    )
+    return render(
+        request,
+        "rooms/landlord_notice_list.html",
+        {"notices": notices},
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def landlord_notice_create(request):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlord accounts can create notices."
+        )
+
+    if request.method == "POST":
+        form = NoticeForm(request.POST, landlord=request.user)
+        if form.is_valid():
+            notice = form.save()
+            notify_students_about_notice(notice)
+            messages.success(request, "Notice published successfully.")
+            return redirect("landlord_notice_list")
+    else:
+        form = NoticeForm(landlord=request.user)
+
+    return render(
+        request,
+        "rooms/landlord_notice_form.html",
+        {"form": form, "page_title": "Create notice"},
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def landlord_notice_edit(request, notice_id):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlord accounts can edit notices."
+        )
+
+    notice = get_object_or_404(_landlord_notices(request.user), pk=notice_id)
+    if request.method == "POST":
+        form = NoticeForm(
+            request.POST,
+            instance=notice,
+            landlord=request.user,
+        )
+        if form.is_valid():
+            notice = form.save()
+            notify_students_about_notice(notice)
+            messages.success(request, "Notice updated successfully.")
+            return redirect("landlord_notice_list")
+    else:
+        form = NoticeForm(instance=notice, landlord=request.user)
+
+    return render(
+        request,
+        "rooms/landlord_notice_form.html",
+        {
+            "form": form,
+            "notice": notice,
+            "page_title": "Edit notice",
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def landlord_notice_delete(request, notice_id):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlord accounts can delete notices."
+        )
+
+    notice = get_object_or_404(_landlord_notices(request.user), pk=notice_id)
+    if request.method == "POST":
+        notice.delete()
+        messages.success(request, "Notice deleted successfully.")
+        return redirect("landlord_notice_list")
+
+    return render(
+        request,
+        "rooms/landlord_notice_confirm_delete.html",
+        {"notice": notice},
+    )
+
+
+@login_required
+def student_feedback_list(request):
+    if request.user.role != User.Role.STUDENT:
+        raise PermissionDenied("Student access is required.")
+
+    feedback_items = Feedback.objects.filter(
+        student=request.user,
+    ).select_related("property").order_by("-created_at")
+    return render(
+        request,
+        "rooms/student_feedback_list.html",
+        {
+            "feedback_items": feedback_items,
+            "can_submit_feedback": (
+                _student_active_moved_in_allocations(request.user).exists()
+            ),
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def student_feedback_create(request):
+    if request.user.role != User.Role.STUDENT:
+        raise PermissionDenied("Student access is required.")
+
+    allocation = _student_active_moved_in_allocations(
+        request.user
+    ).first()
+    if allocation is None:
+        messages.error(
+            request,
+            "You can submit feedback after you have moved into an approved "
+            "room allocation.",
+        )
+        return redirect("student_feedback_list")
+
+    existing_feedback = Feedback.objects.filter(
+        student=request.user,
+        property=allocation.room.property,
+    ).first()
+    if existing_feedback is not None:
+        messages.info(
+            request,
+            "You have already submitted feedback for this property. "
+            "You can update your existing feedback.",
+        )
+        return redirect(
+            "student_feedback_edit",
+            feedback_id=existing_feedback.pk,
+        )
+
+    if request.method == "POST":
+        form = FeedbackForm(request.POST)
+        if form.is_valid():
+            with transaction.atomic():
+                allocation = (
+                    _student_active_moved_in_allocations(
+                        request.user
+                    ).select_for_update().first()
+                )
+                if allocation is None:
+                    messages.error(
+                        request,
+                        "You can submit feedback after you have moved into "
+                        "an approved room allocation.",
+                    )
+                    return redirect("student_feedback_list")
+
+                existing_feedback = Feedback.objects.filter(
+                    student=request.user,
+                    property=allocation.room.property,
+                ).first()
+                if existing_feedback is not None:
+                    messages.info(
+                        request,
+                        "You have already submitted feedback for this "
+                        "property. You can update your existing feedback.",
+                    )
+                    return redirect(
+                        "student_feedback_edit",
+                        feedback_id=existing_feedback.pk,
+                    )
+
+                feedback = form.save(commit=False)
+                feedback.student = request.user
+                feedback.property = allocation.room.property
+                feedback.save()
+                messages.success(request, "Your feedback has been submitted.")
+                return redirect("student_feedback_list")
+    else:
+        form = FeedbackForm()
+
+    return render(
+        request,
+        "rooms/student_feedback_form.html",
+        {
+            "form": form,
+            "property": allocation.room.property,
+            "page_title": "Submit student feedback",
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def student_feedback_edit(request, feedback_id):
+    if request.user.role != User.Role.STUDENT:
+        raise PermissionDenied("Student access is required.")
+
+    feedback = get_object_or_404(
+        Feedback.objects.filter(student=request.user).select_related(
+            "property",
+        ),
+        pk=feedback_id,
+    )
+    if request.method == "POST":
+        form = FeedbackForm(request.POST, instance=feedback)
+        if form.is_valid():
+            with transaction.atomic():
+                feedback = form.save(commit=False)
+                feedback.landlord_response = ""
+                feedback.save()
+                create_notification(
+                    recipient=feedback.property.landlord,
+                    title="Student updated feedback",
+                    message=(
+                        "{} updated their feedback for {}. "
+                        "Please review the updated feedback and submit a new "
+                        "response."
+                    ).format(
+                        request.user.get_full_name() or request.user.username,
+                        feedback.property.property_name,
+                    ),
+                    link_url="{}#feedback-{}".format(
+                        reverse("landlord_feedback_list"),
+                        feedback.pk,
+                    ),
+                )
+            messages.success(request, "Your feedback has been updated.")
+            return redirect("student_feedback_list")
+    else:
+        form = FeedbackForm(instance=feedback)
+
+    return render(
+        request,
+        "rooms/student_feedback_form.html",
+        {
+            "form": form,
+            "feedback": feedback,
+            "property": feedback.property,
+            "page_title": "Edit your feedback",
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def student_feedback_delete(request, feedback_id):
+    if request.user.role != User.Role.STUDENT:
+        raise PermissionDenied("Student access is required.")
+
+    feedback = get_object_or_404(
+        Feedback.objects.filter(student=request.user).select_related(
+            "property",
+        ),
+        pk=feedback_id,
+    )
+    if request.method == "POST":
+        feedback.delete()
+        messages.success(request, "Your feedback has been deleted.")
+        return redirect("student_feedback_list")
+
+    return render(
+        request,
+        "rooms/student_feedback_confirm_delete.html",
+        {"feedback": feedback},
+    )
+
+
+@login_required
+def landlord_feedback_list(request):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlord accounts can view student feedback."
+        )
+
+    feedback_items = Feedback.objects.filter(
+        property__landlord=request.user,
+    ).select_related(
+        "student",
+        "property",
+    ).order_by("-created_at")
+    return render(
+        request,
+        "rooms/landlord_feedback_list.html",
+        {"feedback_items": feedback_items},
+    )
+
+
+@login_required
+@require_POST
+def landlord_feedback_respond(request, feedback_id):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlord accounts can respond to feedback."
+        )
+
+    feedback = get_object_or_404(
+        Feedback.objects.filter(
+            property__landlord=request.user,
+        ).select_related("property"),
+        pk=feedback_id,
+    )
+    form = FeedbackResponseForm(request.POST, instance=feedback)
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Your response has been saved.")
+    else:
+        error_messages = " ".join(
+            error
+            for field_errors in form.errors.values()
+            for error in field_errors
+        )
+        messages.error(
+            request,
+            error_messages or "Please provide a valid response.",
+        )
+    return redirect("landlord_feedback_list")
+
+
 @login_required
 @require_POST
 def student_room_request_cancel(request, request_id):

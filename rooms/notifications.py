@@ -16,14 +16,29 @@ def create_notification(
     message,
     email_subject=None,
     email_message=None,
+    notice=None,
+    link_url=None,
 ):
-    notification = Notification.objects.create(
-        recipient=recipient,
-        title=title,
-        message=message,
-    )
+    if notice is not None:
+        notification, created = Notification.objects.get_or_create(
+            recipient=recipient,
+            notice=notice,
+            defaults={
+                "title": title,
+                "message": message,
+                "link_url": link_url or "",
+            },
+        )
+    else:
+        notification = Notification.objects.create(
+            recipient=recipient,
+            title=title,
+            message=message,
+            link_url=link_url or "",
+        )
+        created = True
 
-    if email_subject and email_message:
+    if created and email_subject and email_message:
         transaction.on_commit(
             lambda: _send_email(recipient, email_subject, email_message)
         )

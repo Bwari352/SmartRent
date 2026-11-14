@@ -1,80 +1,135 @@
-{% extends "accounts/base.html" %}
-
-{% block title %}Student dashboard | SmartRent{% endblock %}
-
-{% block topbar_content %}
-    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
-    <a class="notification-link" href="{% url 'notification_list' %}" aria-label="Notifications, {{ unread_notification_count }} unread">
-        Notifications <span class="notification-count">{{ unread_notification_count }}</span>
-    </a>
-    <form method="post" action="{% url 'logout' %}">
-        {% csrf_token %}
-        <button class="button button-outline" type="submit">Log out</button>
-    </form>
-{% endblock %}
-
-{% block content %}
+{% extends "accounts/base.html" %} {% block title %}Student dashboard |
+SmartRent{% endblock %} {% block topbar_content %}
+<span class="dashboard-topbar-user"
+  >{{ request.user.get_full_name|default:request.user.username }}</span
+>
+<a
+  class="notification-link"
+  href="{% url 'notification_list' %}"
+  aria-label="Notifications, {{ unread_notification_count }} unread"
+>
+  Notifications
+  <span class="notification-count">{{ unread_notification_count }}</span>
+</a>
+<form method="post" action="{% url 'logout' %}">
+  {% csrf_token %}
+  <button class="button button-outline" type="submit">Log out</button>
+</form>
+{% endblock %} {% block content %}
 <div class="dashboard">
-    <aside class="sidebar" aria-label="Student navigation">
-        <p class="sidebar-label">Student workspace</p>
-        <div class="sidebar-current" aria-current="page">
-            <span class="sidebar-icon" aria-hidden="true">⌂</span>
-            Overview
-        </div>
-        <a class="sidebar-link" href="{% url 'student_accommodation_list' %}">Accommodation</a>
-        <a class="sidebar-link" href="{% url 'student_room_request_list' %}">My room requests</a>
-        <a class="sidebar-link" href="#rent-balances">Rent balances</a>
-        <a class="sidebar-link" href="#maintenance-requests">Maintenance requests</a>
-        <a class="sidebar-link" href="#announcements">Announcements</a>
-        <a class="sidebar-link" href="#feedback">Feedback</a>
-        <a class="sidebar-link" href="{% url 'student_profile' %}">My profile</a>
-        <p class="sidebar-note">Your campus living at a glance.</p>
-    </aside>
-    <main class="dashboard-main">
-        <header class="dashboard-heading">
-            <p class="eyebrow">Student workspace</p>
-            <h1>Welcome, {{ request.user.get_full_name|default:request.user.username }}</h1>
-            <p>Your accommodation and campus housing information will be available here.</p>
-        </header>
+  <aside class="sidebar" aria-label="Student navigation">
+    <p class="sidebar-label">Student workspace</p>
+    <div class="sidebar-current" aria-current="page">
+      <span class="sidebar-icon" aria-hidden="true">⌂</span>
+      Overview
+    </div>
+    <a class="sidebar-link" href="{% url 'student_accommodation_list' %}"
+      >Accommodation</a
+    >
+    <a class="sidebar-link" href="{% url 'student_room_request_list' %}"
+      >My room requests</a
+    >
+    <a class="sidebar-link" href="#rent-balances">Rent balances</a>
+    <a class="sidebar-link" href="{% url 'student_maintenance_ticket_list' %}"
+      >My Maintenance Requests</a
+    >
+    <a class="sidebar-link" href="{% url 'student_notice_board' %}"
+      >Notice board</a
+    >
+    <a class="sidebar-link" href="{% url 'student_feedback_list' %}"
+      >Student Feedback</a
+    >
+    <a class="sidebar-link" href="{% url 'student_profile' %}">My profile</a>
+    <p class="sidebar-note">Your campus living at a glance.</p>
+  </aside>
+  <main class="dashboard-main">
+    <header class="dashboard-heading">
+      <p class="eyebrow">Student workspace</p>
+      <h1>
+        Welcome, {{ request.user.get_full_name|default:request.user.username }}
+      </h1>
+      <p>
+        Your accommodation and campus housing information will be available
+        here.
+      </p>
+    </header>
 
-        <section class="dashboard-cards" aria-label="Student dashboard sections">
-            <article class="dashboard-card" id="accommodation">
-                <p class="dashboard-card-label">Accommodation</p>
-                <p class="dashboard-card-role">Find your place</p>
-                <p class="dashboard-card-note">Browse approved properties and their available rooms.</p>
-                <a class="button button-outline" href="{% url 'student_accommodation_list' %}">Browse accommodation</a>
-            </article>
-            <article class="dashboard-card dashboard-card-accent" id="room-allocation">
-                <p class="dashboard-card-label">Room allocation</p>
-                <p class="dashboard-card-role">Your assigned room</p>
-                <p class="dashboard-card-note">Review your requests and current room allocation.</p>
-                <a class="button button-outline" href="{% url 'student_room_request_list' %}">View requests and allocation</a>
-            </article>
-            <article class="dashboard-card" id="rent-balances">
-                <p class="dashboard-card-label">Rent balances</p>
-                <p class="dashboard-card-role">Payment overview</p>
-                <p class="dashboard-card-note">Rent records, balances, and payment status will appear here.</p>
-                <span class="role-chip">Coming soon</span>
-            </article>
-            <article class="dashboard-card dashboard-card-accent" id="maintenance-requests">
-                <p class="dashboard-card-label">Maintenance requests</p>
-                <p class="dashboard-card-role">Get help with your space</p>
-                <p class="dashboard-card-note">Submit and track maintenance issues here.</p>
-                <span class="role-chip">Coming soon</span>
-            </article>
-            <article class="dashboard-card" id="announcements">
-                <p class="dashboard-card-label">Announcements</p>
-                <p class="dashboard-card-role">Campus updates</p>
-                <p class="dashboard-card-note">Notices from administrators and landlords will appear here.</p>
-                <span class="role-chip">Coming soon</span>
-            </article>
-            <article class="dashboard-card dashboard-card-accent" id="feedback">
-                <p class="dashboard-card-label">Feedback</p>
-                <p class="dashboard-card-role">Share your thoughts</p>
-                <p class="dashboard-card-note">Student feedback tools will be available here.</p>
-                <span class="role-chip">Coming soon</span>
-            </article>
-        </section>
-    </main>
+    <section class="dashboard-cards" aria-label="Student dashboard sections">
+      <article class="dashboard-card" id="accommodation">
+        <p class="dashboard-card-label">Accommodation</p>
+        <p class="dashboard-card-role">Find your place</p>
+        <p class="dashboard-card-note">
+          Browse approved properties and their available rooms.
+        </p>
+        <a
+          class="button button-outline"
+          href="{% url 'student_accommodation_list' %}"
+          >Browse accommodation</a
+        >
+      </article>
+      <article
+        class="dashboard-card dashboard-card-accent"
+        id="room-allocation"
+      >
+        <p class="dashboard-card-label">Room allocation</p>
+        <p class="dashboard-card-role">Your assigned room</p>
+        <p class="dashboard-card-note">
+          Review your requests and current room allocation.
+        </p>
+        <a
+          class="button button-outline"
+          href="{% url 'student_room_request_list' %}"
+          >View requests and allocation</a
+        >
+      </article>
+      <article class="dashboard-card" id="rent-balances">
+        <p class="dashboard-card-label">Rent balances</p>
+        <p class="dashboard-card-role">Payment overview</p>
+        <p class="dashboard-card-note">
+          Rent records, balances, and payment status will appear here.
+        </p>
+        <span class="role-chip">Coming soon</span>
+      </article>
+      <article
+        class="dashboard-card dashboard-card-accent"
+        id="maintenance-requests"
+      >
+        <p class="dashboard-card-label">Maintenance requests</p>
+        <p class="dashboard-card-role">Get help with your space</p>
+        <p class="dashboard-card-note">
+          Submit and track maintenance issues here.
+        </p>
+        <a
+          class="button button-outline"
+          href="{% url 'student_maintenance_ticket_list' %}"
+          >View my maintenance requests</a
+        >
+      </article>
+      <article class="dashboard-card" id="announcements">
+        <p class="dashboard-card-label">Notice board</p>
+        <p class="dashboard-card-role">Property updates</p>
+        <p class="dashboard-card-note">
+          Read current notices for your allocated property.
+        </p>
+        <a
+          class="button button-outline"
+          href="{% url 'student_notice_board' %}"
+          >View notice board</a
+        >
+      </article>
+      <article class="dashboard-card dashboard-card-accent" id="feedback">
+        <p class="dashboard-card-label">Student Feedback</p>
+        <p class="dashboard-card-role">Share your thoughts</p>
+        <p class="dashboard-card-note">
+          Rate and share feedback about your current accommodation.
+        </p>
+        <a
+          class="button button-outline"
+          href="{% url 'student_feedback_list' %}"
+          >View or submit feedback</a
+        >
+      </article>
+    </section>
+  </main>
 </div>
 {% endblock %}

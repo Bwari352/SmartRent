@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 from datetime import timedelta
@@ -223,6 +223,123 @@ class Allocation(models.Model):
     def __str__(self):
         return "{} - {}".format(self.student, self.room)
 
+
+class MaintenanceTicket(models.Model):
+    class Status(models.TextChoices):
+        OPEN = "OPEN", "Open"
+        IN_PROGRESS = "IN_PROGRESS", "In progress"
+        RESOLVED = "RESOLVED", "Resolved"
+
+    allocation = models.ForeignKey(
+        Allocation,
+        on_delete=models.PROTECT,
+        related_name="maintenance_tickets",
+    )
+    subject = models.CharField(max_length=255)
+    description = models.TextField()
+    status = models.CharField(
+        max_length=11,
+        choices=Status.choices,
+        default=Status.OPEN,
+    )
+    landlord_response = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.subject and not self.subject.strip():
+            errors["subject"] = "Subject cannot contain only whitespace."
+        if self.description and not self.description.strip():
+            errors["description"] = (
+                "Description cannot contain only whitespace."
+            )
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return "{} ({})".format(self.subject, self.get_status_display())
+
+
+class Notice(models.Model):
+    property = models.ForeignKey(
+        Property,
+        on_delete=models.CASCADE,
+        related_name="notices",
+    )
+    title = models.CharField(max_length=255)
+    message = models.TextField()
+    publication_date = models.DateField(default=timezone.localdate)
+
+    class Meta:
+        ordering = ("-publication_date", "-pk")
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.title and not self.title.strip():
+            errors["title"] = "Title cannot contain only whitespace."
+        if self.message and not self.message.strip():
+            errors["message"] = "Message cannot contain only whitespace."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return "{} - {}".format(self.property.property_name, self.title)
+
+
+class Feedback(models.Model):
+    property = models.ForeignKey(
+        Property,
+        on_delete=models.CASCADE,
+        related_name="feedback",
+    )
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="property_feedback",
+        limit_choices_to={"role": "STUDENT"},
+    )
+    rating = models.PositiveSmallIntegerField(
+        validators=(MinValueValidator(1), MaxValueValidator(5)),
+    )
+    comments = models.TextField()
+    landlord_response = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("student", "property"),
+                name="unique_feedback_per_student_property",
+            ),
+            models.CheckConstraint(
+                check=models.Q(rating__gte=1, rating__lte=5),
+                name="feedback_rating_between_1_and_5",
+            ),
+        )
+
+    def clean(self):
+        super().clean()
+        if self.comments and not self.comments.strip():
+            raise ValidationError(
+                {"comments": "Comments cannot contain only whitespace."}
+            )
+
+    def __str__(self):
+        return "{} - {} ({}/5)".format(
+            self.student,
+            self.property.property_name,
+            self.rating,
+        )
+
+
 class AllocationCancellation(models.Model):
     class Status(models.TextChoices):
         PENDING = "PENDING", "Pending"
@@ -303,12 +420,26 @@ class Notification(models.Model):
     )
     title = models.CharField(max_length=255)
     message = models.TextField()
+    link_url = models.CharField(max_length=500, blank=True, default="")
+    notice = models.ForeignKey(
+        Notice,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+        null=True,
+        blank=True,
+    )
     is_read = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     read_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ("-created_at",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("notice", "recipient"),
+                name="unique_notice_notification_per_recipient",
+            ),
+        )
 
     def __str__(self):
         return "{}: {}".format(self.recipient, self.title)

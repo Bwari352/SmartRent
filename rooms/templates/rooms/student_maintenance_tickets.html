@@ -1,0 +1,108 @@
+{% extends "accounts/base.html" %} {% block title %}My Maintenance Requests |
+SmartRent{% endblock %} {% block topbar_content %}
+<span class="dashboard-topbar-user"
+  >{{ request.user.get_full_name|default:request.user.username }}</span
+>
+<a
+  class="notification-link"
+  href="{% url 'notification_list' %}"
+  aria-label="Notifications, {{ unread_notification_count }} unread"
+>
+  Notifications
+  <span class="notification-count">{{ unread_notification_count }}</span>
+</a>
+<form method="post" action="{% url 'logout' %}">
+  {% csrf_token %}
+  <button class="button button-outline" type="submit">Log out</button>
+</form>
+{% endblock %} {% block content %}
+<div class="dashboard">
+  <aside class="sidebar" aria-label="Student navigation">
+    <p class="sidebar-label">Student workspace</p>
+    <a class="sidebar-link" href="{% url 'student_dashboard' %}">
+      <span class="sidebar-icon" aria-hidden="true">⌂</span>
+      Overview
+    </a>
+    <a class="sidebar-link" href="{% url 'student_accommodation_list' %}"
+      >Accommodation</a
+    >
+    <a class="sidebar-link" href="{% url 'student_room_request_list' %}"
+      >My room requests</a
+    >
+    <div class="sidebar-current" aria-current="page">
+      My Maintenance Requests
+    </div>
+    <a class="sidebar-link" href="{% url 'student_profile' %}">My profile</a>
+    <p class="sidebar-note">Your campus living at a glance.</p>
+  </aside>
+
+  <main class="dashboard-main">
+    {% if messages %}
+    <ul class="dashboard-messages" aria-live="polite">
+      {% for message in messages %}
+      <li class="{{ message.tags }}">{{ message }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    <header class="dashboard-heading">
+      <p class="eyebrow">Student services / Maintenance</p>
+      <h1>My Maintenance Requests</h1>
+      <p>Review the issues you have reported and their latest status.</p>
+    </header>
+
+    <section
+      class="dashboard-section"
+      aria-labelledby="maintenance-ticket-list-heading"
+    >
+      <div class="dashboard-section-heading">
+        <h2 id="maintenance-ticket-list-heading">Ticket history</h2>
+        <a
+          class="button button-outline"
+          href="{% url 'student_maintenance_ticket_create' %}"
+          >Submit a maintenance ticket</a
+        >
+      </div>
+
+      {% if tickets %}
+      <div class="request-list">
+        {% for ticket in tickets %}
+        <article class="request-card">
+          <div>
+            <h3>{{ ticket.subject }}</h3>
+            <p>{{ ticket.description|linebreaksbr }}</p>
+            <p class="dashboard-card-note">
+              {{ ticket.allocation.room.property.property_name }} · Room
+              {{ ticket.allocation.room.room_number }}
+            </p>
+            <p class="dashboard-card-note">
+              Submitted {{ ticket.created_at|date:"N j, Y, P" }}
+              · Last updated {{ ticket.updated_at|date:"N j, Y, P" }}
+            </p>
+            {% if ticket.landlord_response %}
+            <p class="request-reason">
+              <strong>Landlord response:</strong>
+              {{ ticket.landlord_response|linebreaksbr }}
+            </p>
+            {% endif %}
+          </div>
+          <div class="request-actions">
+            <span class="role-chip">{{ ticket.get_status_display }}</span>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="dashboard-empty">
+        You have not submitted any maintenance tickets yet.
+      </p>
+      <p>
+        <a class="button" href="{% url 'student_maintenance_ticket_create' %}"
+          >Report a maintenance issue</a
+        >
+      </p>
+      {% endif %}
+    </section>
+  </main>
+</div>
+{% endblock %}

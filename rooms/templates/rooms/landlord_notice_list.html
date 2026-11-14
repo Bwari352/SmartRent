@@ -1,0 +1,96 @@
+{% extends "accounts/base.html" %} {% block title %}Notice board | SmartRent{% endblock %} {% block topbar_content %}
+<span class="dashboard-topbar-user"
+  >{{ request.user.get_full_name|default:request.user.username }}</span
+>
+<a
+  class="notification-link"
+  href="{% url 'notification_list' %}"
+  aria-label="Notifications, {{ unread_notification_count }} unread"
+>
+  Notifications
+  <span class="notification-count">{{ unread_notification_count }}</span>
+</a>
+<form method="post" action="{% url 'logout' %}">
+  {% csrf_token %}
+  <button class="button button-outline" type="submit">Log out</button>
+</form>
+{% endblock %} {% block content %}
+<div class="dashboard">
+  <aside class="sidebar" aria-label="Landlord navigation">
+    <p class="sidebar-label">Landlord workspace</p>
+    <a class="sidebar-link" href="{% url 'landlord_dashboard' %}">
+      <span class="sidebar-icon" aria-hidden="true">⌂</span>
+      Overview
+    </a>
+    <a class="sidebar-link" href="{% url 'landlord_property_list' %}"
+      >Properties</a
+    >
+    <a class="sidebar-link" href="{% url 'landlord_room_list' %}">Rooms</a>
+    <div class="sidebar-current" aria-current="page">Notice board</div>
+    <a
+      class="sidebar-link"
+      href="{% url 'landlord_maintenance_ticket_list' %}"
+      >Maintenance requests</a
+    >
+    <p class="sidebar-note">Share updates with students in your properties.</p>
+  </aside>
+
+  <main class="dashboard-main">
+    {% if messages %}
+    <ul class="dashboard-messages" aria-live="polite">
+      {% for message in messages %}
+      <li class="{{ message.tags }}">{{ message }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    <header class="dashboard-heading">
+      <p class="eyebrow">Property management</p>
+      <h1>Notice board</h1>
+      <p>Create and manage notices for your properties.</p>
+    </header>
+
+    <section class="dashboard-section" aria-labelledby="landlord-notices-heading">
+      <div class="dashboard-section-heading">
+        <h2 id="landlord-notices-heading">Your notices</h2>
+        <a class="button" href="{% url 'landlord_notice_create' %}"
+          >Create notice</a
+        >
+      </div>
+
+      {% if notices %}
+      <div class="request-list">
+        {% for notice in notices %}
+        <article class="request-card">
+          <div>
+            <h3>{{ notice.title }}</h3>
+            <p class="dashboard-card-note">
+              {{ notice.property.property_name }} · Published
+              {{ notice.publication_date|date:"N j, Y" }}
+            </p>
+            <p>{{ notice.message|linebreaksbr }}</p>
+          </div>
+          <div class="request-actions">
+            <a
+              class="button button-outline"
+              href="{% url 'landlord_notice_edit' notice.id %}"
+              >Edit notice</a
+            >
+            <a
+              class="button button-outline"
+              href="{% url 'landlord_notice_delete' notice.id %}"
+              >Delete notice</a
+            >
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="dashboard-empty">
+        You have not created any notices for your properties.
+      </p>
+      {% endif %}
+    </section>
+  </main>
+</div>
+{% endblock %}

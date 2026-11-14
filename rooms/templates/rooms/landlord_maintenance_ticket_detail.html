@@ -1,0 +1,103 @@
+{% extends "accounts/base.html" %} {% block title %}Review maintenance ticket |
+SmartRent{% endblock %} {% block topbar_content %}
+<span class="dashboard-topbar-user"
+  >{{ request.user.get_full_name|default:request.user.username }}</span
+>
+<a
+  class="notification-link"
+  href="{% url 'notification_list' %}"
+  aria-label="Notifications, {{ unread_notification_count }} unread"
+>
+  Notifications
+  <span class="notification-count">{{ unread_notification_count }}</span>
+</a>
+<form method="post" action="{% url 'logout' %}">
+  {% csrf_token %}
+  <button class="button button-outline" type="submit">Log out</button>
+</form>
+{% endblock %} {% block content %}
+<div class="dashboard">
+  <aside class="sidebar" aria-label="Landlord navigation">
+    <p class="sidebar-label">Landlord workspace</p>
+    <a class="sidebar-link" href="{% url 'landlord_dashboard' %}">
+      <span class="sidebar-icon" aria-hidden="true">⌂</span>
+      Overview
+    </a>
+    <a class="sidebar-link" href="{% url 'landlord_property_list' %}"
+      >Properties</a
+    >
+    <a class="sidebar-link" href="{% url 'landlord_room_list' %}">Rooms</a>
+    <a
+      class="sidebar-link"
+      href="{% url 'landlord_maintenance_ticket_list' %}"
+      >Maintenance requests</a
+    >
+    <p class="sidebar-note">Review issues reported for your properties.</p>
+  </aside>
+
+  <main class="dashboard-main">
+    {% if messages %}
+    <ul class="dashboard-messages" aria-live="polite">
+      {% for message in messages %}
+      <li class="{{ message.tags }}">{{ message }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    <header class="dashboard-heading">
+      <p class="eyebrow">Property management / Maintenance</p>
+      <h1>Review maintenance ticket</h1>
+      <p>Update the ticket status and provide a response to the student.</p>
+    </header>
+
+    <section class="dashboard-section" aria-labelledby="ticket-detail-heading">
+      <div class="dashboard-section-heading">
+        <h2 id="ticket-detail-heading">{{ ticket.subject }}</h2>
+        <span class="role-chip">{{ ticket.get_status_display }}</span>
+      </div>
+      <p>
+        <strong>Student:</strong>
+        {{ ticket.allocation.student.get_full_name|default:ticket.allocation.student.username }}
+      </p>
+      <p>
+        <strong>Property:</strong>
+        {{ ticket.allocation.room.property.property_name }}
+      </p>
+      <p>
+        <strong>Room:</strong> {{ ticket.allocation.room.room_number }}
+      </p>
+      <p><strong>Issue description:</strong></p>
+      <p>{{ ticket.description|linebreaksbr }}</p>
+      <p class="dashboard-card-note">
+        Submitted {{ ticket.created_at|date:"N j, Y, P" }}
+      </p>
+
+      <form
+        class="maintenance-ticket-form"
+        method="post"
+        action="{% url 'landlord_maintenance_ticket_update' ticket.id %}"
+      >
+        {% csrf_token %}
+        <div class="form-group">
+          <label for="{{ form.status.id_for_label }}">Ticket status</label>
+          {{ form.status }}
+        </div>
+        <div class="form-group">
+          <label for="{{ form.landlord_response.id_for_label }}"
+            >Response to the student</label
+          >
+          {{ form.landlord_response }}
+        </div>
+        <div class="request-actions">
+          <a
+            class="button button-outline"
+            href="{% url 'landlord_maintenance_ticket_list' %}"
+            >Back to tickets</a
+          >
+          <button class="button" type="submit">Save update</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</div>
+{% endblock %}
