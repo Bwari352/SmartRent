@@ -1,4 +1,4 @@
-{% extends "accounts/base.html" %}
+{% extends "accounts/landlord_base.html" %}
 
 {% block title %}{{ property.property_name }} | SmartRent{% endblock %}
 
@@ -91,6 +91,23 @@
                     <div class="dashboard-cards">
                         {% for room in rooms %}
                             <article class="dashboard-card{% cycle '' ' dashboard-card-accent' %}">
+                                {% if room.room_image %}
+                                    <img
+                                        class="landlord-room-image"
+                                        src="{{ room.room_image.url }}"
+                                        alt="Photograph of room {{ room.room_number }} at {{ property.property_name }}"
+                                        loading="lazy"
+                                        decoding="async"
+                                    >
+                                {% else %}
+                                    <div
+                                        class="landlord-room-image-empty"
+                                        role="img"
+                                        aria-label="No photograph available for room {{ room.room_number }}"
+                                    >
+                                        <span>No room photograph</span>
+                                    </div>
+                                {% endif %}
                                 <h3 class="dashboard-card-role">Room {{ room.room_number }}</h3>
                                 <p class="dashboard-card-note">
                                     {{ room.get_category_display }} · Capacity {{ room.capacity }}

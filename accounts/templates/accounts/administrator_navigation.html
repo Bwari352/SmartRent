@@ -1,0 +1,13 @@
+<nav class="admin-navigation" aria-label="Administrator sections">
+  {% for item in administrator_navigation %}
+    {% if item.section == section %}
+    <a class="sidebar-current" href="{{ item.href }}" aria-current="page">
+      <span>{{ item.label }}</span>
+    </a>
+    {% else %}
+    <a class="sidebar-link" href="{{ item.href }}">
+      <span>{{ item.label }}</span>
+    </a>
+    {% endif %}
+  {% endfor %}
+</nav>

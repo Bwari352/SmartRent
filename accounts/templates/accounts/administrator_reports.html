@@ -1,0 +1,188 @@
+{% extends "accounts/administrator_base.html" %}
+
+{% block title %}Administrator reports | SmartRent{% endblock %}
+
+{% block topbar_content %}
+  <span class="dashboard-topbar-user">
+    {{ request.user.get_full_name|default:request.user.username }}
+  </span>
+  <a
+    class="admin-notification-link"
+    href="{% url 'notification_list' %}"
+    aria-label="Notifications, {{ unread_notification_count }} unread"
+  >
+    Notifications
+    {% if unread_notification_count %}
+    <span class="admin-notification-count">{{ unread_notification_count }}</span>
+    {% endif %}
+  </a>
+  <form method="post" action="{% url 'logout' %}">
+    {% csrf_token %}
+    <button class="button button-outline admin-logout" type="submit">
+      Log out
+    </button>
+  </form>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard admin-dashboard">
+  <aside class="sidebar admin-sidebar" aria-label="Administrator navigation">
+    <p class="sidebar-label">Administrator</p>
+    {% with section="reports" %}
+      {% include "accounts/administrator_navigation.html" %}
+    {% endwith %}
+    <p class="sidebar-note">Practical summaries from existing system records.</p>
+  </aside>
+
+  <main class="dashboard-main admin-dashboard-main">
+    <header class="dashboard-heading admin-dashboard-heading">
+      <div>
+        <p class="eyebrow">System reporting</p>
+        <h1>Administrator reports</h1>
+        <p>
+          Current summaries of accounts, accommodation, operations and finances.
+          Sections are limited to the records you are authorized to view.
+        </p>
+      </div>
+    </header>
+
+    {% if account_summary %}
+    <section class="dashboard-section admin-panel" aria-labelledby="accounts-report-heading">
+      <div class="admin-panel-heading">
+        <h2 id="accounts-report-heading">Student and landlord summary</h2>
+      </div>
+      <div class="admin-metric-grid admin-four-metrics">
+        <article class="admin-metric-card">
+          <p class="admin-metric-value">{{ account_summary.students }}</p>
+          <p class="admin-metric-label">Students</p>
+        </article>
+        <article class="admin-metric-card">
+          <p class="admin-metric-value">{{ account_summary.landlords }}</p>
+          <p class="admin-metric-label">Landlords</p>
+        </article>
+        <article class="admin-metric-card">
+          <p class="admin-metric-value">{{ account_summary.approved_landlords }}</p>
+          <p class="admin-metric-label">Approved landlords</p>
+        </article>
+        <article class="admin-metric-card">
+          <p class="admin-metric-value">{{ account_summary.pending_landlords }}</p>
+          <p class="admin-metric-label">Pending landlords</p>
+        </article>
+      </div>
+    </section>
+    {% endif %}
+
+    {% if accommodation_summary %}
+    <section class="dashboard-section admin-panel" aria-labelledby="accommodation-report-heading">
+      <div class="admin-panel-heading">
+        <h2 id="accommodation-report-heading">Property and occupancy summary</h2>
+      </div>
+      <div class="admin-metric-grid admin-four-metrics">
+        {% if can_view_properties %}
+        <article class="admin-metric-card">
+          <p class="admin-metric-value">{{ accommodation_summary.properties }}</p>
+          <p class="admin-metric-label">Properties</p>
+        </article>
+        <article class="admin-metric-card">
+          <p class="admin-metric-value">{{ accommodation_summary.approved_properties }}</p>
+          <p class="admin-metric-label">Approved properties</p>
+        </article>
+        <article class="admin-metric-card">
+          <p class="admin-metric-value">{{ accommodation_summary.pending_properties }}</p>
+          <p class="admin-metric-label">Pending properties</p>
+        </article>
+        {% endif %}
+        {% if can_view_rooms %}
+        <article class="admin-metric-card">
+          <p class="admin-metric-value">{{ accommodation_summary.rooms }}</p>
+          <p class="admin-metric-label">Rooms</p>
+        </article>
+        <article class="admin-metric-card">
+          <p class="admin-metric-value">{{ accommodation_summary.active_rooms }}</p>
+          <p class="admin-metric-label">Active rooms</p>
+        </article>
+        <article class="admin-metric-card">
+          <p class="admin-metric-value">{{ accommodation_summary.capacity }}</p>
+          <p class="admin-metric-label">Active room capacity</p>
+        </article>
+        {% endif %}
+        {% if can_view_allocations %}
+        <article class="admin-metric-card">
+          <p class="admin-metric-value">{{ accommodation_summary.active_allocations }}</p>
+          <p class="admin-metric-label">Active allocations</p>
+        </article>
+        {% if can_view_rooms %}
+        <article class="admin-metric-card admin-metric-highlight">
+          <p class="admin-metric-value">{{ accommodation_summary.occupancy_percent }}%</p>
+          <p class="admin-metric-label">Capacity occupancy</p>
+        </article>
+        {% endif %}
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+
+    {% if maintenance_summary %}
+    <section class="dashboard-section admin-panel" aria-labelledby="maintenance-report-heading">
+      <div class="admin-panel-heading">
+        <h2 id="maintenance-report-heading">Maintenance summary</h2>
+        <span>{{ maintenance_summary.total }} total tickets</span>
+      </div>
+      <div class="admin-metric-grid admin-three-metrics">
+        {% for status, total in maintenance_summary.statuses %}
+        <article class="admin-metric-card">
+          <p class="admin-metric-value">{{ total }}</p>
+          <p class="admin-metric-label">{{ status }}</p>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    {% if financial_summary %}
+    <section class="dashboard-section admin-panel" aria-labelledby="financial-report-heading">
+      <div class="admin-panel-heading">
+        <h2 id="financial-report-heading">Financial summary</h2>
+        <span>Read-only totals from recorded financial data</span>
+      </div>
+      <div class="admin-metric-grid admin-four-metrics admin-financial-metrics">
+        {% if can_view_charges %}
+        <article class="admin-metric-card">
+          <p class="admin-financial-value">
+            KES {{ financial_summary.amount_charged|floatformat:2 }}
+          </p>
+          <p class="admin-metric-label">
+            {{ financial_summary.charge_count }} charges
+          </p>
+        </article>
+        {% endif %}
+        {% if can_view_payments %}
+        <article class="admin-metric-card">
+          <p class="admin-financial-value">
+            KES {{ financial_summary.amount_received|floatformat:2 }}
+          </p>
+          <p class="admin-metric-label">
+            {{ financial_summary.payment_count }} recorded payments
+          </p>
+        </article>
+        {% endif %}
+        {% if can_view_charges and can_view_payments %}
+        <article class="admin-metric-card admin-metric-highlight">
+          <p class="admin-financial-value">
+            KES {{ financial_summary.outstanding|floatformat:2 }}
+          </p>
+          <p class="admin-metric-label">Outstanding</p>
+        </article>
+        <article class="admin-metric-card">
+          <p class="admin-financial-value">
+            KES {{ financial_summary.overdue|floatformat:2 }}
+          </p>
+          <p class="admin-metric-label">Overdue</p>
+        </article>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

@@ -1,0 +1,225 @@
+{% extends "accounts/administrator_base.html" %}
+
+{% block title %}Review {{ property.property_name }} | SmartRent{% endblock %}
+
+{% block topbar_content %}
+<span class="dashboard-topbar-user">
+  {{ request.user.get_full_name|default:request.user.username }}
+</span>
+<form method="post" action="{% url 'logout' %}">
+  {% csrf_token %}
+  <button class="button button-outline" type="submit">Log out</button>
+</form>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard admin-dashboard">
+  <aside class="sidebar admin-sidebar" aria-label="Administrator navigation">
+    <p class="sidebar-label">Administrator</p>
+    {% with section="properties" %}
+      {% include "accounts/administrator_navigation.html" %}
+    {% endwith %}
+    <p class="sidebar-note">Review property details and verification evidence.</p>
+  </aside>
+  <main class="dashboard-main admin-dashboard-main">
+    {% if messages %}
+    <ul class="dashboard-messages" aria-live="polite">
+      {% for message in messages %}
+      <li class="{{ message.tags }}">{{ message }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <header class="dashboard-heading admin-dashboard-heading">
+      <p class="eyebrow">Property approval</p>
+      <h1>{{ property.property_name }}</h1>
+      <p>
+        Landlord:
+        {{ property.landlord.get_full_name|default:property.landlord.username }}
+        · {{ property.landlord.email }}
+      </p>
+      <p>
+        <strong>Status:</strong>
+        {% if property.approval_status == "APPROVED" %}
+        <span class="admin-status admin-status-approved">{{ property.get_approval_status_display }}</span>
+        {% elif property.approval_status == "PENDING" %}
+        <span class="admin-status admin-status-pending">{{ property.get_approval_status_display }}</span>
+        {% else %}
+        <span class="admin-status admin-status-rejected">{{ property.get_approval_status_display }}</span>
+        {% endif %}
+      </p>
+    </header>
+
+    <section class="dashboard-section admin-panel" aria-labelledby="property-details-heading">
+      <h2 id="property-details-heading">Property details</h2>
+      <p><strong>Location:</strong> {{ property.location }}</p>
+      <p><strong>Description:</strong> {{ property.description|linebreaksbr }}</p>
+      <p><strong>Applicant relationship:</strong> {{ property.get_ownership_type_display }}</p>
+      <p>
+        {% if property.ownership_document %}
+        <a href="{% url 'administrator_property_document' property.id 'ownership' %}">
+          Download ownership evidence
+        </a>
+        {% elif property.management_authorization_document %}
+        <a href="{% url 'administrator_property_document' property.id 'management' %}">
+          Download management authorization
+        </a>
+        {% else %}
+        No verification document is available.
+        {% endif %}
+      </p>
+      {% if property.property_image %}
+      <h3>Property cover image</h3>
+      <img
+        src="{{ property.property_image.url }}"
+        alt="Cover photograph of {{ property.property_name }}"
+        class="admin-property-image"
+      >
+      {% endif %}
+    </section>
+
+    {% if can_review %}
+    <section class="dashboard-section admin-panel" aria-labelledby="decision-heading">
+      <h2 id="decision-heading">Record property decision</h2>
+      <form method="post" class="maintenance-ticket-form auth-form admin-form">
+        {% csrf_token %}
+        {% for field in form %}
+        <div class="form-group">
+          {{ field.label_tag }}
+          {{ field }}
+          {{ field.errors }}
+        </div>
+        {% endfor %}
+        <button class="button" type="submit">Save property decision</button>
+      </form>
+    </section>
+    {% endif %}
+
+    {% if can_view_rooms %}
+    <section class="dashboard-section admin-panel" aria-labelledby="rooms-heading">
+      <h2 id="rooms-heading">Rooms at this property</h2>
+      {% if rooms %}
+      <div class="admin-room-grid">
+        {% for room in rooms %}
+        <article class="admin-room-card">
+          <header class="admin-room-card-heading">
+            <div>
+              <p class="admin-room-kicker">Room {{ room.room_number }}</p>
+              <h3>{{ room.get_category_display }}</h3>
+            </div>
+            {% if room.status == "AVAILABLE" %}
+            <span class="admin-data-badge admin-data-badge-success">
+              {{ room.get_status_display }}
+            </span>
+            {% elif room.status == "MAINTENANCE" %}
+            <span class="admin-data-badge admin-data-badge-pending">
+              {{ room.get_status_display }}
+            </span>
+            {% else %}
+            <span class="admin-data-badge admin-data-badge-neutral">
+              {{ room.get_status_display }}
+            </span>
+            {% endif %}
+          </header>
+
+          <dl class="admin-room-meta">
+            <div>
+              <dt>Capacity</dt>
+              <dd>{{ room.capacity }} person{{ room.capacity|pluralize }}</dd>
+            </div>
+            <div>
+              <dt>Availability</dt>
+              <dd>
+                {% if room.is_active %}
+                <span class="admin-data-badge admin-data-badge-success">Active</span>
+                {% else %}
+                <span class="admin-data-badge admin-data-badge-danger">Inactive</span>
+                {% endif %}
+              </dd>
+            </div>
+            {% if can_view_allocations %}
+            <div>
+              <dt>Occupancy</dt>
+              <dd>{{ room.occupied_count }} / {{ room.capacity }}</dd>
+            </div>
+            {% endif %}
+            <div>
+              <dt>Monthly rent</dt>
+              <dd>KES {{ room.monthly_rent|floatformat:2 }}</dd>
+            </div>
+          </dl>
+
+          {% if room.room_image %}
+          <figure class="admin-room-photo">
+            <a
+              href="{{ room.room_image.url }}"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open full-size photograph of room {{ room.room_number }} in a new tab"
+            >
+              <img
+                src="{{ room.room_image.url }}"
+                alt="Photograph of room {{ room.room_number }} at {{ property.property_name }}"
+                loading="lazy"
+                decoding="async"
+              >
+              <span class="admin-room-photo-action">Open full-size photo</span>
+            </a>
+            <figcaption>Opens the original photograph in a new tab.</figcaption>
+          </figure>
+          {% else %}
+          <div class="admin-room-photo-empty" role="note">
+            <strong>No room photographs</strong>
+            <span>No photographs have been uploaded for this room.</span>
+          </div>
+          {% endif %}
+
+          <a
+            class="admin-table-action"
+            href="{% url 'administrator_room_detail' room.id %}"
+          >
+            View room details
+          </a>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="dashboard-empty">No rooms are registered for this property.</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    <section class="dashboard-section admin-panel" aria-labelledby="decision-history-heading">
+      <h2 id="decision-history-heading">Decision history</h2>
+      {% if approval_decisions %}
+      <div class="request-list">
+        {% for decision in approval_decisions %}
+        <article class="request-card">
+          <div>
+            <h3>{{ decision.get_status_display }}</h3>
+            <p>
+              Decided by
+              {{ decision.decided_by.get_full_name|default:decision.decided_by.username }}
+              on {{ decision.decided_at|date:"N j, Y, P" }}
+            </p>
+            {% if decision.rejection_reason %}
+            <p><strong>Reason:</strong> {{ decision.rejection_reason|linebreaksbr }}</p>
+            {% endif %}
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="dashboard-empty">No administrator decisions have been recorded yet.</p>
+      {% endif %}
+    </section>
+
+    {% if can_view_application and property.landlord.landlord_application %}
+    <p>
+      <a href="{% url 'administrator_application_detail' property.landlord.landlord_application.id %}">
+        View landlord application and review history
+      </a>
+    </p>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

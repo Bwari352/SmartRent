@@ -1,0 +1,214 @@
+{% extends "accounts/landlord_base.html" %}
+
+{% block title %}Rent Management | SmartRent{% endblock %}
+
+{% block topbar_content %}
+<span class="dashboard-topbar-user">
+  {{ request.user.get_full_name|default:request.user.username }}
+</span>
+<a class="notification-link" href="{% url 'notification_list' %}">
+  Notifications <span class="notification-count">{{ unread_notification_count }}</span>
+</a>
+<form method="post" action="{% url 'logout' %}">
+  {% csrf_token %}
+  <button class="button button-outline" type="submit">Log out</button>
+</form>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+  <aside class="sidebar" aria-label="Landlord navigation">
+    <p class="sidebar-label">Landlord workspace</p>
+    <a class="sidebar-link" href="{% url 'landlord_dashboard' %}">Overview</a>
+    <a class="sidebar-link" href="{% url 'landlord_room_list' %}">Rooms and rent settings</a>
+    <div class="sidebar-current" aria-current="page">Rent payments</div>
+    <p class="sidebar-note">Manage rent and payments for your properties.</p>
+  </aside>
+  <main class="dashboard-main">
+    {% if messages %}
+    <ul class="dashboard-messages" aria-live="polite">
+      {% for message in messages %}
+      <li class="{{ message.tags }}">{{ message }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <header class="dashboard-heading">
+      <p class="eyebrow">Landlord workspace / Rent</p>
+      <h1>Rent management</h1>
+      <p>Rent and payment records are limited to your properties.</p>
+      <p>
+        To update a room's monthly rent or due day, use
+        <a href="{% url 'landlord_room_list' %}">Rooms</a>.
+      </p>
+    </header>
+
+    <section class="dashboard-section" aria-labelledby="rent-filter-heading">
+      <h2 id="rent-filter-heading">Filter rent and payments</h2>
+      <form method="get" class="maintenance-ticket-form">
+        <div class="form-group">
+          <label for="filter-property">Property</label>
+          <select class="maintenance-ticket-input" id="filter-property" name="property">
+            <option value="">All properties</option>
+            {% for property in properties %}
+            <option value="{{ property.id }}"{% if selected_property == property.id|stringformat:"s" %} selected{% endif %}>
+              {{ property.property_name }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="filter-student">Student</label>
+          <select class="maintenance-ticket-input" id="filter-student" name="student">
+            <option value="">All students</option>
+            {% for student in students %}
+            <option value="{{ student.id }}"{% if selected_student == student.id|stringformat:"s" %} selected{% endif %}>
+              {{ student.get_full_name|default:student.username }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="filter-month">Billing month</label>
+          <input
+            class="maintenance-ticket-input"
+            id="filter-month"
+            type="month"
+            name="month"
+            value="{{ selected_month }}"
+          >
+        </div>
+        <button class="button" type="submit">Apply filters</button>
+        <a class="button button-outline" href="{% url 'landlord_rent_dashboard' %}">Clear</a>
+      </form>
+    </section>
+
+    <section class="dashboard-section" aria-labelledby="rent-balances-heading">
+      <h2 id="rent-balances-heading">Monthly balances</h2>
+      {% if charges %}
+      <div class="request-list">
+        {% for charge in charges %}
+        <article class="request-card" id="charge-{{ charge.id }}">
+          <div>
+            <h3>
+              {{ charge.allocation.student.get_full_name|default:charge.allocation.student.username }}
+              — {{ charge.billing_month|date:"F Y" }}
+            </h3>
+            <p>
+              <strong>Property:</strong>
+              {{ charge.allocation.room.property.property_name }}
+              · <strong>Room:</strong> {{ charge.allocation.room.room_number }}
+            </p>
+            <p><strong>Monthly rent:</strong> {{ charge.amount_due }}</p>
+            <p><strong>Due date:</strong> {{ charge.due_date|date:"N j, Y" }}</p>
+            <p><strong>Paid:</strong> {{ charge.amount_paid }}</p>
+            <p><strong>Outstanding:</strong> {{ charge.balance }}</p>
+            <p><strong>Status:</strong> {{ charge.payment_status }}</p>
+          </div>
+          {% if charge.balance > 0 %}
+          <form
+            class="maintenance-ticket-form"
+            method="post"
+            action="{% url 'landlord_record_rent_payment' charge.id %}"
+          >
+            {% csrf_token %}
+            <div class="form-group">
+              <label for="amount-{{ charge.id }}">Amount received</label>
+              <input
+                class="maintenance-ticket-input"
+                id="amount-{{ charge.id }}"
+                type="number"
+                name="amount"
+                min="0.01"
+                max="{{ charge.balance }}"
+                step="0.01"
+                required
+              >
+            </div>
+            <div class="form-group">
+              <label for="payment-date-{{ charge.id }}">Payment date</label>
+              <input
+                class="maintenance-ticket-input"
+                id="payment-date-{{ charge.id }}"
+                type="date"
+                name="payment_date"
+                value="{{ today|date:'Y-m-d' }}"
+                required
+              >
+            </div>
+            <div class="form-group">
+              <label for="method-{{ charge.id }}">Payment method</label>
+              <select
+                class="maintenance-ticket-input"
+                id="method-{{ charge.id }}"
+                name="method"
+                required
+              >
+                <option value="">Select a method</option>
+                <option value="MPESA">M-Pesa</option>
+                <option value="BANK_TRANSFER">Bank transfer</option>
+                <option value="CASH">Cash</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="reference-{{ charge.id }}">Transaction/reference number (optional)</label>
+              <input
+                class="maintenance-ticket-input"
+                id="reference-{{ charge.id }}"
+                type="text"
+                name="reference_number"
+                maxlength="128"
+              >
+            </div>
+            <button class="button button-outline" type="submit">Record payment</button>
+          </form>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="dashboard-empty">No rent charges match these filters.</p>
+      {% endif %}
+    </section>
+
+    <section class="dashboard-section" aria-labelledby="payment-history-heading">
+      <h2 id="payment-history-heading">Payment history</h2>
+      {% if payments %}
+      <div class="request-list">
+        {% for payment in payments %}
+        <article class="request-card">
+          <div>
+            <h3>
+              {{ payment.student.get_full_name|default:payment.student.username }}
+              — {{ payment.amount }}
+            </h3>
+            <p>
+              <strong>Property:</strong>
+              {{ payment.allocation.room.property.property_name }}
+              · <strong>Room:</strong> {{ payment.allocation.room.room_number }}
+            </p>
+            <p>
+              <strong>Billing month:</strong> {{ payment.charge.billing_month|date:"F Y" }}
+              · <strong>Payment date:</strong> {{ payment.payment_date|date:"N j, Y" }}
+            </p>
+            <p>
+              <strong>Method:</strong> {{ payment.get_method_display }}
+              · <strong>Recorded by:</strong>
+              {{ payment.recorded_by.get_full_name|default:payment.recorded_by.username }}
+            </p>
+            {% if payment.reference_number %}
+            <p><strong>Reference:</strong> {{ payment.reference_number }}</p>
+            {% endif %}
+            <p class="dashboard-card-note">
+              Recorded {{ payment.recorded_at|date:"N j, Y, P" }}
+            </p>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="dashboard-empty">No payments match these filters.</p>
+      {% endif %}
+    </section>
+  </main>
+</div>
+{% endblock %}

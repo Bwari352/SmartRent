@@ -1,4 +1,4 @@
-{% extends "accounts/base.html" %} {% block title %}Student dashboard |
+{% extends "accounts/student_base.html" %} {% block title %}Student dashboard |
 SmartRent{% endblock %} {% block topbar_content %}
 <span class="dashboard-topbar-user"
   >{{ request.user.get_full_name|default:request.user.username }}</span
@@ -86,9 +86,13 @@ SmartRent{% endblock %} {% block topbar_content %}
         <p class="dashboard-card-label">Rent balances</p>
         <p class="dashboard-card-role">Payment overview</p>
         <p class="dashboard-card-note">
-          Rent records, balances, and payment status will appear here.
+          Review your monthly rent, outstanding balances, and payment history.
         </p>
-        <span class="role-chip">Coming soon</span>
+        <a
+          class="button button-outline"
+          href="{% url 'student_rent_dashboard' %}"
+          >View rent and payments</a
+        >
       </article>
       <article
         class="dashboard-card dashboard-card-accent"

@@ -3,12 +3,19 @@ from django import forms
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
 
 from accounts.models import User
 
-from .models import Property, PropertyImage, PropertyInspection, Room
+from .models import (
+    Property,
+    PropertyApprovalDecision,
+    PropertyImage,
+    PropertyInspection,
+    Room,
+)
 
 
 class PropertyImageInline(admin.TabularInline):
@@ -35,7 +42,16 @@ class PropertyImageInline(admin.TabularInline):
 @admin.register(Property)
 class PropertyAdmin(admin.ModelAdmin):
     inlines = (PropertyImageInline,)
-    readonly_fields = ("approval_status", "created_at")
+    exclude = (
+        "ownership_document",
+        "management_authorization_document",
+    )
+    readonly_fields = (
+        "approval_status",
+        "created_at",
+        "ownership_document_link",
+        "management_authorization_document_link",
+    )
 
     list_display = (
         "property_name",
@@ -52,6 +68,66 @@ class PropertyAdmin(admin.ModelAdmin):
         "landlord__username",
         "location",
     )
+
+    def is_smartrent_admin(self, request):
+        return (
+            request.user.is_authenticated
+            and request.user.is_staff
+            and request.user.role == User.Role.ADMINISTRATOR
+        )
+
+    def has_module_permission(self, request):
+        return (
+            self.is_smartrent_admin(request)
+            and super().has_module_permission(request)
+        )
+
+    def has_view_permission(self, request, obj=None):
+        return (
+            self.is_smartrent_admin(request)
+            and super().has_view_permission(request, obj)
+        )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return (
+            self.is_smartrent_admin(request)
+            and super().has_change_permission(request, obj)
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return (
+            self.is_smartrent_admin(request)
+            and super().has_delete_permission(request, obj)
+        )
+
+    @admin.display(description="Ownership evidence")
+    def ownership_document_link(self, obj):
+        if not obj or not obj.ownership_document:
+            return "Not provided"
+        url = reverse(
+            "administrator_property_document",
+            args=(obj.pk, "ownership"),
+        )
+        return format_html(
+            '<a href="{}">Download ownership evidence</a>',
+            url,
+        )
+
+    @admin.display(description="Management authorization")
+    def management_authorization_document_link(self, obj):
+        if not obj or not obj.management_authorization_document:
+            return "Not provided"
+        url = reverse(
+            "administrator_property_document",
+            args=(obj.pk, "management"),
+        )
+        return format_html(
+            '<a href="{}">Download management authorization</a>',
+            url,
+        )
 
 
 class PropertyInspectionForm(forms.ModelForm):
@@ -170,6 +246,12 @@ class PropertyInspectionAdmin(admin.ModelAdmin):
             and super().has_view_permission(request, obj)
         )
 
+    def has_module_permission(self, request):
+        return (
+            self.is_smartrent_admin(request)
+            and super().has_module_permission(request)
+        )
+
     def has_add_permission(self, request):
         return (
             self.is_smartrent_admin(request)
@@ -228,10 +310,21 @@ class PropertyInspectionAdmin(admin.ModelAdmin):
                 Property.objects.filter(pk=obj.property_id).update(
                     approval_status=Property.ApprovalStatus.APPROVED
                 )
+                PropertyApprovalDecision.objects.create(
+                    property_id=obj.property_id,
+                    status=Property.ApprovalStatus.APPROVED,
+                    decided_by=request.user,
+                )
 
             elif obj.decision == PropertyInspection.Decision.REJECTED:
                 Property.objects.filter(pk=obj.property_id).update(
                     approval_status=Property.ApprovalStatus.REJECTED
+                )
+                PropertyApprovalDecision.objects.create(
+                    property_id=obj.property_id,
+                    status=Property.ApprovalStatus.REJECTED,
+                    decided_by=request.user,
+                    rejection_reason=obj.rejection_reason,
                 )
 
 
@@ -256,3 +349,40 @@ class RoomAdmin(admin.ModelAdmin):
         "property__landlord__username",
         "property__location",
     )
+
+    def is_smartrent_admin(self, request):
+        return (
+            request.user.is_authenticated
+            and request.user.is_staff
+            and request.user.role == User.Role.ADMINISTRATOR
+        )
+
+    def has_module_permission(self, request):
+        return (
+            self.is_smartrent_admin(request)
+            and super().has_module_permission(request)
+        )
+
+    def has_view_permission(self, request, obj=None):
+        return (
+            self.is_smartrent_admin(request)
+            and super().has_view_permission(request, obj)
+        )
+
+    def has_add_permission(self, request):
+        return (
+            self.is_smartrent_admin(request)
+            and super().has_add_permission(request)
+        )
+
+    def has_change_permission(self, request, obj=None):
+        return (
+            self.is_smartrent_admin(request)
+            and super().has_change_permission(request, obj)
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return (
+            self.is_smartrent_admin(request)
+            and super().has_delete_permission(request, obj)
+        )

@@ -2,6 +2,9 @@ from django.db import models
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import MinValueValidator
 
+from .storage import private_document_storage
+from .validators import validate_verification_document
+
 
 class ApprovalStatus(models.TextChoices):
     PENDING = "PENDING", "Pending"
@@ -29,15 +32,43 @@ class User(AbstractUser):
 
 
 class LandlordApplication(models.Model):
+    class ApplicantType(models.TextChoices):
+        OWNER = "OWNER", "Property owner"
+        MANAGER = "MANAGER", "Authorized property manager"
+
+    class IdentityDocumentType(models.TextChoices):
+        NATIONAL_ID = "NATIONAL_ID", "National ID"
+        PASSPORT = "PASSPORT", "Passport"
+
     user = models.OneToOneField(
         User,
         on_delete=models.CASCADE,
         related_name="landlord_application",
     )
-    property_name = models.CharField(max_length=255)
-    property_location = models.CharField(max_length=255)
     contact_phone = models.CharField(max_length=20)
-    property_description = models.TextField()
+    applicant_type = models.CharField(
+        max_length=10,
+        choices=ApplicantType.choices,
+        blank=True,
+    )
+    identity_document_type = models.CharField(
+        max_length=12,
+        choices=IdentityDocumentType.choices,
+        blank=True,
+    )
+    identity_number_hash = models.CharField(
+        max_length=64,
+        blank=True,
+        null=True,
+        unique=True,
+    )
+    identity_number_last_four = models.CharField(max_length=4, blank=True)
+    identity_document = models.FileField(
+        upload_to="landlord-applications/identity/",
+        storage=private_document_storage,
+        validators=(validate_verification_document,),
+        blank=True,
+    )
     application_date = models.DateTimeField(auto_now_add=True)
 
 

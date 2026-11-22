@@ -1,19 +1,27 @@
-{% extends "accounts/base.html" %}
-
-{% block title %}Student registration | SmartRent{% endblock %}
-
-{% block content %}
+{% extends "accounts/base.html" %} {% block title %}Student registration |
+SmartRent{% endblock %} {% block content %}
 <main class="auth-layout">
-    <section class="auth-card" aria-labelledby="page-title">
-        <p class="eyebrow">Join your campus community</p>
-        <h1 id="page-title">Create a student account</h1>
-        <p class="auth-intro">Set up your SmartRent account to get started.</p>
-        <form class="auth-form" method="post" action="{% url 'register' %}">
-            {% csrf_token %}
-            {{ form.as_p }}
-            <button class="button button-full" type="submit">Create account</button>
-        </form>
-        <p class="auth-footer">Already registered?<a href="{% url 'login' %}">Log in</a></p>
-    </section>
+  <section class="auth-card" aria-labelledby="page-title">
+    <p class="eyebrow">Join your campus community</p>
+    <h1 id="page-title">Create a student account</h1>
+    <p class="auth-intro">Set up your SmartRent account to get started.</p>
+
+    <form class="auth-form" method="post" action="{% url 'register' %}">
+      {% csrf_token %} {{ form.as_p }}
+      <button class="button button-full" type="submit">
+        Create student account
+      </button>
+    </form>
+
+    <p class="auth-footer">
+      Already registered?
+      <a href="{% url 'login' %}">Log in</a>
+    </p>
+
+    <p class="auth-footer">
+      Want to list your accommodation?
+      <a href="{% url 'landlord_register' %}">Apply as a landlord</a>
+    </p>
+  </section>
 </main>
 {% endblock %}

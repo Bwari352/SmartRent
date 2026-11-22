@@ -1,0 +1,93 @@
+{% extends "accounts/administrator_base.html" %}
+
+{% block title %}{{ title }} | SmartRent Administrator{% endblock %}
+
+{% block topbar_content %}
+  <span class="dashboard-topbar-user">
+    {{ request.user.get_full_name|default:request.user.username }}
+  </span>
+  <a
+    class="admin-notification-link"
+    href="{% url 'notification_list' %}"
+    aria-label="Notifications, {{ unread_notification_count }} unread"
+  >
+    Notifications
+    {% if unread_notification_count %}
+    <span class="admin-notification-count">{{ unread_notification_count }}</span>
+    {% endif %}
+  </a>
+  <form method="post" action="{% url 'logout' %}">
+    {% csrf_token %}
+    <button class="button button-outline admin-logout" type="submit">
+      Log out
+    </button>
+  </form>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard admin-dashboard">
+  <aside class="sidebar admin-sidebar" aria-label="Administrator navigation">
+    <p class="sidebar-label">Administrator</p>
+    {% include "accounts/administrator_navigation.html" %}
+    <p class="sidebar-note">Read-only financial record.</p>
+  </aside>
+
+  <main class="dashboard-main admin-dashboard-main">
+    <p><a class="text-link" href="{{ back_url }}">← Back to list</a></p>
+    <header class="dashboard-heading admin-dashboard-heading">
+      <div>
+        <p class="eyebrow">Financial record</p>
+        <h1>{{ title }}</h1>
+        <p>{{ description }}</p>
+      </div>
+    </header>
+
+    <section class="dashboard-section admin-panel" aria-label="{{ title }}">
+      <dl class="admin-record-details">
+        {% for label, value in sections %}
+        <div>
+          <dt>{{ label }}</dt>
+          <dd>{{ value|linebreaksbr }}</dd>
+        </div>
+        {% endfor %}
+      </dl>
+    </section>
+
+    {% if can_view_payments %}
+    <section class="dashboard-section admin-panel" aria-labelledby="payments-heading">
+      <div class="admin-panel-heading">
+        <h2 id="payments-heading">Payment history</h2>
+      </div>
+      {% if payment_rows %}
+      <div class="admin-table-wrap">
+        <table class="admin-landlord-table">
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">Amount</th>
+              <th scope="col">Method</th>
+              <th scope="col">Reference</th>
+              <th scope="col">Recorded by</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for payment in payment_rows %}
+            <tr>
+              <td>{{ payment.date }}</td>
+              <td>{{ payment.amount }}</td>
+              <td>{{ payment.method }}</td>
+              <td>{{ payment.reference }}</td>
+              <td>{{ payment.recorded_by }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="dashboard-empty">No recorded payments are attached to this charge.</p>
+      {% endif %}
+    </section>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

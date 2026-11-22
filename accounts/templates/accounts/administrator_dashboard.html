@@ -1,92 +1,555 @@
-{% extends "accounts/base.html" %}
+{% extends "accounts/administrator_base.html" %}
 
 {% block title %}Administrator dashboard | SmartRent{% endblock %}
 
 {% block topbar_content %}
-    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
-    <form method="post" action="{% url 'logout' %}">
-        {% csrf_token %}
-        <button class="button button-outline" type="submit">Log out</button>
-    </form>
+<div class="admin-topbar-user">
+  <span class="admin-user-avatar" aria-hidden="true">
+    <svg viewBox="0 0 24 24" focusable="false">
+      <circle cx="12" cy="8" r="4"></circle>
+      <path d="M4.5 21a7.5 7.5 0 0 1 15 0"></path>
+    </svg>
+  </span>
+  <span>{{ request.user.get_full_name|default:request.user.username }}</span>
+</div>
+<a
+  class="admin-notification-link"
+  href="{% url 'notification_list' %}"
+  aria-label="Notifications, {{ unread_notification_count }} unread"
+>
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path>
+    <path d="M10 21h4"></path>
+  </svg>
+  {% if unread_notification_count %}
+  <span class="admin-notification-count">{{ unread_notification_count }}</span>
+  {% endif %}
+</a>
+<form method="post" action="{% url 'logout' %}">
+  {% csrf_token %}
+  <button class="button button-outline admin-logout" type="submit">
+    Log out
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M10 17l5-5-5-5"></path>
+      <path d="M15 12H3"></path>
+      <path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"></path>
+    </svg>
+  </button>
+</form>
 {% endblock %}
 
 {% block content %}
-<div class="dashboard">
-    <aside class="sidebar" aria-label="Administrator navigation">
-        <p class="sidebar-label">Administrator</p>
-        <div class="sidebar-current" aria-current="page">
-            <span class="sidebar-icon" aria-hidden="true">⌂</span>
-            Overview
+<div class="dashboard admin-dashboard">
+  <aside class="sidebar admin-sidebar" aria-label="Administrator navigation">
+    <p class="sidebar-label">Administrator</p>
+    <nav class="admin-navigation">
+      <a
+        class="sidebar-current"
+        href="{% url 'administrator_dashboard' %}"
+        aria-current="page"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="m3 11 9-8 9 8v10h-6v-6H9v6H3z"></path>
+        </svg>
+        <span>Overview</span>
+      </a>
+      <a class="sidebar-link" href="#account-overview">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="9" cy="8" r="3"></circle>
+          <path d="M3 20v-1a6 6 0 0 1 12 0v1z"></path>
+          <path d="M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1h-4"></path>
+        </svg>
+        <span>Account overview</span>
+      </a>
+      <a class="sidebar-link" href="#accommodation-overview">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M4 21V4h16v17M2 21h20M8 8h2m4 0h2M8 12h2m4 0h2M8 16h2m4 0h2"></path>
+        </svg>
+        <span>Accommodation</span>
+      </a>
+      <a class="sidebar-link" href="#operations-overview">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="m14.7 6.3 3-3a5 5 0 0 1-6.5 6.5L5 16a2.1 2.1 0 0 0 3 3l6.2-6.2a5 5 0 0 1 6.5-6.5l-3 3z"></path>
+        </svg>
+        <span>Operations</span>
+      </a>
+      <a class="sidebar-link" href="#financial-overview">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <ellipse cx="12" cy="5" rx="8" ry="3"></ellipse>
+          <path d="M4 5v5c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 10v5c0 1.7 3.6 3 8 3m8-8v2"></path>
+          <path d="M4 15v4c0 1.7 3.6 3 8 3m5-7 3 2 3-2m-3 2v5"></path>
+        </svg>
+        <span>Financial overview</span>
+      </a>
+      <div class="admin-navigation-divider"></div>
+      {% if can_manage_user_records %}
+      <a class="sidebar-link" href="{% url 'administrator_landlords' %}">
+        <span>Landlords</span>
+      </a>
+      {% endif %}
+      {% if can_view_applications %}
+      <a
+        class="sidebar-link"
+        href="{% url 'administrator_applications' %}"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M6 3h12v18H6zM9 8h6m-6 4h6m-6 4h4"></path>
+          <path d="m3 6 2-2m-2 6 2-2m-2 6 2-2"></path>
+        </svg>
+        <span>Landlord applications</span>
+      </a>
+      {% endif %}
+      {% if can_manage_student_records %}
+      <a
+        class="sidebar-link"
+        href="{% url 'administrator_students' %}"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="m2 9 10-5 10 5-10 5z"></path>
+          <path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"></path>
+        </svg>
+        <span>Students</span>
+      </a>
+      {% endif %}
+      {% if can_view_properties %}
+      <a class="sidebar-link" href="{% url 'administrator_properties' %}">
+        <span>Properties</span>
+      </a>
+      {% endif %}
+      {% if can_view_rooms %}
+      <a class="sidebar-link" href="{% url 'administrator_rooms' %}">
+        <span>Rooms</span>
+      </a>
+      {% endif %}
+      {% if can_view_allocations %}
+      <a class="sidebar-link" href="{% url 'administrator_allocations' %}">
+        <span>Allocations</span>
+      </a>
+      {% endif %}
+      {% if can_view_maintenance %}
+      <a class="sidebar-link" href="{% url 'administrator_maintenance' %}">
+        <span>Maintenance</span>
+      </a>
+      {% endif %}
+      {% if can_view_feedback %}
+      <a class="sidebar-link" href="{% url 'administrator_feedback' %}">
+        <span>Feedback</span>
+      </a>
+      {% endif %}
+      {% if can_view_notices %}
+      <a class="sidebar-link" href="{% url 'administrator_notices' %}">
+        <span>Notices</span>
+      </a>
+      {% endif %}
+      {% if can_view_rent_charges %}
+      <a class="sidebar-link" href="{% url 'administrator_rent_charges' %}">
+        <span>Rent charges</span>
+      </a>
+      {% endif %}
+      {% if can_view_rent_payments %}
+      <a class="sidebar-link" href="{% url 'administrator_rent_payments' %}">
+        <span>Rent payments</span>
+      </a>
+      {% endif %}
+      {% if can_view_reports %}
+      <a class="sidebar-link" href="{% url 'administrator_reports' %}">
+        <span>Reports</span>
+      </a>
+      {% endif %}
+    </nav>
+    <p class="sidebar-note">
+      Monitor and manage SmartRent campus operations.
+    </p>
+  </aside>
+
+  <main class="dashboard-main admin-dashboard-main">
+    <header class="dashboard-heading admin-dashboard-heading">
+      <div>
+        <p class="eyebrow">Administrator workspace</p>
+        <h1>
+          Welcome, {{ request.user.get_full_name|default:request.user.username }}
+        </h1>
+        <p>
+          Monitor accommodation, users, maintenance and rent activity across
+          SmartRent.
+        </p>
+      </div>
+      <div class="admin-date-card" aria-label="Current date and time">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <rect x="3" y="5" width="18" height="16" rx="2"></rect>
+          <path d="M7 3v4m10-4v4M3 10h18m-13 4h2m4 0h2m-8 4h2"></path>
+        </svg>
+        <span>
+          <time>{% now "l, F j, Y" %}</time>
+          <small>{% now "g:i A" %}</small>
+        </span>
+      </div>
+    </header>
+
+    <div class="admin-overview-grid">
+      <section
+        class="dashboard-section admin-panel admin-accounts-panel"
+        id="account-overview"
+        aria-labelledby="account-overview-title"
+      >
+        <div class="admin-panel-heading">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <circle cx="9" cy="8" r="4"></circle>
+            <path d="M2 21v-1a7 7 0 0 1 14 0v1z"></path>
+            <circle cx="18" cy="8" r="3"></circle>
+            <path d="M18 14a5 5 0 0 1 4 5v2h-4"></path>
+          </svg>
+          <h2 id="account-overview-title">System users</h2>
         </div>
-        {% if can_review_applications %}
-            <a class="sidebar-link" href="{% url 'admin:accounts_landlordapplication_changelist' %}">
-                Landlord applications
-            </a>
-        {% endif %}
-        {% if can_manage_student_records %}
-            <a class="sidebar-link" href="{% url 'admin:accounts_studentprofile_changelist' %}">
-                Student records
-            </a>
-        {% endif %}
-        <p class="sidebar-note">Manage SmartRent campus operations.</p>
-    </aside>
-    <main class="dashboard-main">
-        <header class="dashboard-heading">
-            <p class="eyebrow">Administrator workspace</p>
-            <h1>Welcome, {{ request.user.get_full_name|default:request.user.username }}</h1>
-            <p>Review applications and monitor campus housing activity.</p>
-        </header>
+        <div class="admin-metric-grid admin-account-metrics">
+          <article class="admin-metric-card">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="9" cy="8" r="4"></circle>
+              <path d="M2 21v-1a7 7 0 0 1 14 0v1z"></path>
+              <circle cx="18" cy="8" r="3"></circle>
+              <path d="M18 14a5 5 0 0 1 4 5v2h-4"></path>
+            </svg>
+            <p class="admin-metric-value">{{ student_count }}</p>
+            <p class="admin-metric-label">Registered students</p>
+          </article>
+          <article class="admin-metric-card">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="7" r="4"></circle>
+              <path d="M4 21a8 8 0 0 1 16 0"></path>
+            </svg>
+            <p class="admin-metric-value">{{ landlord_count }}</p>
+            <p class="admin-metric-label">Registered landlords</p>
+          </article>
+        </div>
+      </section>
 
-        <section class="dashboard-cards" aria-label="Application summary">
-            <article class="dashboard-card">
-                <p class="dashboard-card-label">Pending landlord applications</p>
-                <p class="dashboard-card-value">{{ pending_application_count }}</p>
-                {% if can_review_applications %}
-                    <a href="{% url 'admin:accounts_landlordapplication_changelist' %}">
-                        Review applications
-                    </a>
-                {% endif %}
-            </article>
-            <article class="dashboard-card dashboard-card-accent">
-                <p class="dashboard-card-label">Administrator</p>
-                <p class="dashboard-card-value dashboard-card-role">Campus operations</p>
-                <p class="dashboard-card-note">Your administrator workspace is ready.</p>
-            </article>
-        </section>
+      <section
+        class="dashboard-section admin-panel admin-accommodation-panel"
+        id="accommodation-overview"
+        aria-labelledby="accommodation-overview-title"
+      >
+        <div class="admin-panel-heading">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M4 21V4h16v17M2 21h20M8 8h2m4 0h2M8 12h2m4 0h2M8 16h2m4 0h2"></path>
+          </svg>
+          <h2 id="accommodation-overview-title">Accommodation overview</h2>
+        </div>
+        <div class="admin-metric-grid admin-four-metrics">
+          <article class="admin-metric-card">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M4 21V4h16v17M2 21h20M8 8h2m4 0h2M8 12h2m4 0h2M8 16h2m4 0h2"></path>
+            </svg>
+            <p class="admin-metric-value">{{ property_count }}</p>
+            <p class="admin-metric-label">Registered properties</p>
+          </article>
+          <article class="admin-metric-card">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M3 18V7a2 2 0 0 1 4 0v4h12a2 2 0 0 1 2 2v5M3 15h18M5 18v2m14-2v2"></path>
+              <circle cx="12" cy="8" r="2"></circle>
+            </svg>
+            <p class="admin-metric-value">{{ room_count }}</p>
+            <p class="admin-metric-label">Registered rooms</p>
+          </article>
+          <article class="admin-metric-card admin-metric-highlight">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M3 18V7a2 2 0 0 1 4 0v4h12a2 2 0 0 1 2 2v5M3 15h18M5 18v2m14-2v2"></path>
+              <circle cx="12" cy="8" r="2"></circle>
+            </svg>
+            <p class="admin-metric-value">{{ available_room_count }}</p>
+            <p class="admin-metric-label">Available rooms</p>
+          </article>
+          <article class="admin-metric-card">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="8" cy="8" r="3"></circle>
+              <path d="M2 20v-1a6 6 0 0 1 12 0v1z"></path>
+              <circle cx="17" cy="8" r="3"></circle>
+              <path d="M16 14a5 5 0 0 1 6 5v1h-5"></path>
+            </svg>
+            <p class="admin-metric-value">{{ active_allocation_count }}</p>
+            <p class="admin-metric-label">Active allocations</p>
+          </article>
+        </div>
+        <div class="admin-overview-links">
+          {% if can_view_properties %}
+          <a class="text-link" href="{% url 'administrator_properties' %}">
+            View properties
+          </a>
+          {% endif %}
+          {% if can_view_rooms %}
+          <a class="text-link" href="{% url 'administrator_rooms' %}">
+            View rooms
+          </a>
+          {% endif %}
+          {% if can_view_allocations %}
+          <a class="text-link" href="{% url 'administrator_allocations' %}">
+            View allocations
+          </a>
+          {% endif %}
+        </div>
+      </section>
 
-        <section class="dashboard-section" aria-labelledby="recent-applications-title">
-            <div class="dashboard-section-heading">
-                <div>
-                    <p class="eyebrow">Latest activity</p>
-                    <h2 id="recent-applications-title">Recent landlord applications</h2>
-                </div>
-                {% if can_review_applications %}
-                    <a class="text-link" href="{% url 'admin:accounts_landlordapplication_changelist' %}">
-                        View all
-                    </a>
-                {% endif %}
-            </div>
-            {% if recent_applications %}
-                <ul class="application-list">
-                    {% for application in recent_applications %}
-                        <li class="application-row">
-                            <div class="application-main">
-                                <strong>{{ application.property_name }}</strong>
-                                <span>{{ application.user.username }} · {{ application.property_location }}</span>
-                            </div>
-                            <div class="application-meta">
-                                <span class="application-status">{{ application.user.get_approval_status_display }}</span>
-                                <time datetime="{{ application.application_date|date:'c' }}">
-                                    {{ application.application_date|date:"M j, Y" }}
-                                </time>
-                            </div>
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <p class="dashboard-empty">There are no landlord applications yet.</p>
+      <section
+        class="dashboard-section admin-panel admin-operations-panel"
+        id="operations-overview"
+        aria-labelledby="operations-overview-title"
+      >
+        <div class="admin-panel-heading">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="m14.7 6.3 3-3a5 5 0 0 1-6.5 6.5L5 16a2.1 2.1 0 0 0 3 3l6.2-6.2a5 5 0 0 1 6.5-6.5l-3 3z"></path>
+          </svg>
+          <h2 id="operations-overview-title">Operations overview</h2>
+        </div>
+        <div class="admin-metric-grid admin-three-metrics">
+          <article class="admin-metric-card">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6 3h12v18H6zM9 8h6m-6 4h6m-6 4h4"></path>
+            </svg>
+            <p class="admin-metric-value">{{ pending_application_count }}</p>
+            <p class="admin-metric-label">Pending landlord applications</p>
+            {% if can_view_applications %}
+            <a
+              class="admin-metric-link"
+              href="{% url 'administrator_applications' %}"
+            >
+              Review applications <span aria-hidden="true">→</span>
+            </a>
             {% endif %}
-        </section>
-    </main>
+          </article>
+          <article class="admin-metric-card">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="m3 11 9-8 9 8v10h-6v-6H9v6H3z"></path>
+            </svg>
+            <p class="admin-metric-value">{{ pending_property_count }}</p>
+            <p class="admin-metric-label">Pending properties</p>
+            {% if can_view_properties %}
+            <a
+              class="admin-metric-link"
+              href="{% url 'administrator_properties' %}?status=PENDING"
+            >
+              Review properties <span aria-hidden="true">→</span>
+            </a>
+            {% endif %}
+          </article>
+          <article class="admin-metric-card">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="m14.7 6.3 3-3a5 5 0 0 1-6.5 6.5L5 16a2.1 2.1 0 0 0 3 3l6.2-6.2a5 5 0 0 1 6.5-6.5l-3 3z"></path>
+            </svg>
+            <p class="admin-metric-value">{{ open_maintenance_count }}</p>
+            <p class="admin-metric-label">Unresolved maintenance requests</p>
+            {% if can_view_maintenance %}
+            <a class="admin-metric-link" href="{% url 'administrator_maintenance' %}">
+              View tickets <span aria-hidden="true">→</span>
+            </a>
+            {% endif %}
+          </article>
+        </div>
+        <div class="admin-overview-links">
+          {% if can_view_feedback %}
+          <a class="text-link" href="{% url 'administrator_feedback' %}">
+            View student feedback
+          </a>
+          {% endif %}
+          {% if can_view_notices %}
+          <a class="text-link" href="{% url 'administrator_notices' %}">
+            View property notices
+          </a>
+          {% endif %}
+        </div>
+      </section>
+
+      <section
+        class="dashboard-section admin-panel admin-financial-panel"
+        id="financial-overview"
+        aria-labelledby="financial-overview-title"
+      >
+        <div class="admin-panel-heading">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <ellipse cx="12" cy="5" rx="8" ry="3"></ellipse>
+            <path d="M4 5v5c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 10v5c0 1.7 3.6 3 8 3s8-1.3 8-3v-5M4 15v4c0 1.7 3.6 3 8 3s8-1.3 8-3v-4"></path>
+          </svg>
+          <h2 id="financial-overview-title">Financial overview</h2>
+        </div>
+        <div class="admin-metric-grid admin-four-metrics admin-financial-metrics">
+          <article class="admin-metric-card">
+            <p class="admin-financial-value">
+              KES {{ rent_charged_total|floatformat:2 }}
+            </p>
+            <p class="admin-metric-label">Total rent charged</p>
+          </article>
+          <article class="admin-metric-card admin-metric-highlight">
+            <p class="admin-financial-value">
+              KES {{ payments_received_total|floatformat:2 }}
+            </p>
+            <p class="admin-metric-label">Payments received</p>
+          </article>
+          <article class="admin-metric-card">
+            <p class="admin-financial-value">
+              KES {{ outstanding_rent_total|floatformat:2 }}
+            </p>
+            <p class="admin-metric-label">Outstanding rent</p>
+          </article>
+          <article class="admin-metric-card">
+            <p class="admin-financial-value">
+              KES {{ overdue_rent_total|floatformat:2 }}
+            </p>
+            <p class="admin-metric-label">Overdue rent</p>
+          </article>
+        </div>
+        <div class="admin-overview-links">
+          {% if can_view_rent_charges %}
+          <a class="text-link" href="{% url 'administrator_rent_charges' %}">
+            View rent charges
+          </a>
+          {% endif %}
+          {% if can_view_rent_payments %}
+          <a class="text-link" href="{% url 'administrator_rent_payments' %}">
+            View payment history
+          </a>
+          {% endif %}
+        </div>
+        {% if can_view_reports %}
+        <p>
+          <a class="text-link" href="{% url 'administrator_reports' %}">
+            Open administrator reports
+          </a>
+        </p>
+        {% endif %}
+        <p class="admin-financial-note">
+          System-wide summary figures only. Individual student payment records
+          are not shown here.
+        </p>
+      </section>
+    </div>
+
+    <section
+      class="dashboard-section admin-panel admin-landlords-panel"
+      aria-labelledby="landlord-review-title"
+    >
+      <div class="admin-panel-heading admin-landlords-heading">
+        <div class="admin-panel-title">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <circle cx="8" cy="8" r="3"></circle>
+            <path d="M2 20v-1a6 6 0 0 1 12 0v1z"></path>
+            <circle cx="17" cy="8" r="3"></circle>
+            <path d="M16 14a5 5 0 0 1 6 5v1h-5"></path>
+          </svg>
+          <h2 id="landlord-review-title">Landlord verification and properties</h2>
+        </div>
+        {% if can_view_applications %}
+        <a
+          class="text-link"
+          href="{% url 'administrator_applications' %}"
+        >
+          View all applications <span aria-hidden="true">→</span>
+        </a>
+        {% endif %}
+      </div>
+
+      {% if landlords %}
+      <div class="admin-table-wrap">
+        <table class="admin-landlord-table">
+          <thead>
+            <tr>
+              <th scope="col">Landlord</th>
+              <th scope="col">Status</th>
+              <th scope="col">Application date</th>
+              <th scope="col">Email</th>
+              <th scope="col">Properties</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for landlord in landlords %}
+            <tr>
+              <th scope="row">
+                {{ landlord.get_full_name|default:landlord.username }}
+              </th>
+              <td>
+                {% if landlord.approval_status == "APPROVED" %}
+                <span class="admin-status admin-status-approved">
+                  {{ landlord.get_approval_status_display }}
+                </span>
+                {% elif landlord.approval_status == "PENDING" %}
+                <span class="admin-status admin-status-pending">
+                  {{ landlord.get_approval_status_display }}
+                </span>
+                {% else %}
+                <span class="admin-status admin-status-rejected">
+                  {{ landlord.get_approval_status_display }}
+                </span>
+                {% endif %}
+              </td>
+              <td>
+                {% if landlord.landlord_application %}
+                <time
+                  datetime="{{ landlord.landlord_application.application_date|date:'c' }}"
+                >
+                  {{ landlord.landlord_application.application_date|date:"M j, Y" }}
+                </time>
+                {% else %}
+                <span class="admin-table-muted">—</span>
+                {% endif %}
+              </td>
+              <td class="admin-email-cell">
+                {% if can_view_applications %}
+                <a href="mailto:{{ landlord.email }}">{{ landlord.email }}</a>
+                {% else %}
+                <span class="admin-table-muted">Restricted</span>
+                {% endif %}
+              </td>
+              <td>
+                <div class="admin-property-cell">
+                  <strong>
+                    {{ landlord.admin_properties|length }}
+                    propert{{ landlord.admin_properties|length|pluralize:"y,ies" }}
+                  </strong>
+                  {% for property in landlord.admin_properties %}
+                  <span class="admin-property-entry">
+                    {{ property.property_name }} ·
+                    {{ property.get_approval_status_display }}
+                    {% if can_manage_property_approvals %}
+                    <a href="{% url 'administrator_property_review' property.id %}">
+                      Review
+                    </a>
+                    {% endif %}
+                  </span>
+                  {% empty %}
+                  <span class="admin-property-entry admin-table-muted">
+                    No properties
+                  </span>
+                  {% endfor %}
+                </div>
+              </td>
+              <td>
+                {% if landlord.landlord_application and can_view_applications %}
+                <a
+                  class="admin-table-action"
+                  href="{% url 'administrator_application_detail' landlord.landlord_application.id %}"
+                >
+                  Review application
+                </a>
+                {% elif can_manage_property_approvals and landlord.admin_properties %}
+                <a
+                  class="admin-table-action"
+                  href="{% url 'administrator_property_review' landlord.admin_properties.0.id %}"
+                >
+                  Review properties
+                </a>
+                {% else %}
+                <span class="admin-table-muted">No action available</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="dashboard-empty">
+        No landlord records are currently available to display.
+      </p>
+      {% endif %}
+    </section>
+  </main>
 </div>
 {% endblock %}

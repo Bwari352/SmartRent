@@ -18,11 +18,22 @@ def create_notification(
     email_message=None,
     notice=None,
     link_url=None,
+    rent_charge=None,
 ):
     if notice is not None:
         notification, created = Notification.objects.get_or_create(
             recipient=recipient,
             notice=notice,
+            defaults={
+                "title": title,
+                "message": message,
+                "link_url": link_url or "",
+            },
+        )
+    elif rent_charge is not None:
+        notification, created = Notification.objects.get_or_create(
+            recipient=recipient,
+            rent_charge=rent_charge,
             defaults={
                 "title": title,
                 "message": message,

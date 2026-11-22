@@ -1,0 +1,156 @@
+{% extends "accounts/administrator_base.html" %}
+
+{% block title %}Room {{ room.room_number }} | SmartRent Administrator{% endblock %}
+
+{% block topbar_content %}
+  <span class="dashboard-topbar-user">
+    {{ request.user.get_full_name|default:request.user.username }}
+  </span>
+  <a
+    class="admin-notification-link"
+    href="{% url 'notification_list' %}"
+    aria-label="Notifications, {{ unread_notification_count }} unread"
+  >
+    Notifications
+    {% if unread_notification_count %}
+    <span class="admin-notification-count">{{ unread_notification_count }}</span>
+    {% endif %}
+  </a>
+  <form method="post" action="{% url 'logout' %}">
+    {% csrf_token %}
+    <button class="button button-outline admin-logout" type="submit">
+      Log out
+    </button>
+  </form>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard admin-dashboard">
+  <aside class="sidebar admin-sidebar" aria-label="Administrator navigation">
+    <p class="sidebar-label">Administrator</p>
+    {% include "accounts/administrator_navigation.html" %}
+    <p class="sidebar-note">Read-only room and allocation record.</p>
+  </aside>
+
+  <main class="dashboard-main admin-dashboard-main">
+    <p>
+      <a class="text-link" href="{% url 'administrator_rooms' %}">← Back to rooms</a>
+      {% if property_url %}
+      · <a class="text-link" href="{{ property_url }}">View property and its rooms</a>
+      {% endif %}
+    </p>
+    <header class="dashboard-heading admin-dashboard-heading">
+      <div>
+        <p class="eyebrow">Room record</p>
+        <h1>Room {{ room.room_number }}</h1>
+        <p>{{ room.property.property_name }} · {{ room.property.location }}</p>
+      </div>
+    </header>
+
+    <section class="dashboard-section admin-panel" aria-label="Room details">
+      <dl class="admin-record-details">
+        <div>
+          <dt>Property</dt>
+          <dd>{{ room.property.property_name }}</dd>
+        </div>
+        <div>
+          <dt>Landlord</dt>
+          <dd>
+            {{ room.property.landlord.get_full_name|default:room.property.landlord.username }}
+          </dd>
+        </div>
+        <div>
+          <dt>Room type</dt>
+          <dd>{{ room.get_category_display }}</dd>
+        </div>
+        <div>
+          <dt>Capacity</dt>
+          <dd>{{ room.capacity }} person{{ room.capacity|pluralize }}</dd>
+        </div>
+        <div>
+          <dt>Room status</dt>
+          <dd>{{ room.get_status_display }}</dd>
+        </div>
+        <div>
+          <dt>Record status</dt>
+          <dd>{% if room.is_active %}Active{% else %}Inactive{% endif %}</dd>
+        </div>
+        <div>
+          <dt>Monthly rent</dt>
+          <dd>KES {{ room.monthly_rent|floatformat:2 }}</dd>
+        </div>
+        <div>
+          <dt>Rent due day</dt>
+          <dd>{{ room.rent_due_day }}</dd>
+        </div>
+      </dl>
+
+      {% if room.room_image %}
+      <figure class="admin-room-photo">
+        <a
+          href="{{ room.room_image.url }}"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open full-size photograph of room {{ room.room_number }} in a new tab"
+        >
+          <img
+            src="{{ room.room_image.url }}"
+            alt="Photograph of room {{ room.room_number }} at {{ room.property.property_name }}"
+            loading="lazy"
+            decoding="async"
+          >
+          <span class="admin-room-photo-action">Open full-size photo</span>
+        </a>
+        <figcaption>Opens the original photograph in a new tab.</figcaption>
+      </figure>
+      {% else %}
+      <div class="admin-room-photo-empty" role="note">
+        <strong>No room photographs</strong>
+        <span>No photographs have been uploaded for this room.</span>
+      </div>
+      {% endif %}
+    </section>
+
+    {% if can_view_allocations %}
+    <section class="dashboard-section admin-panel" aria-labelledby="allocation-heading">
+      <div class="admin-panel-heading">
+        <h2 id="allocation-heading">Current allocations</h2>
+        <span class="admin-data-badge admin-data-badge-neutral">
+          {{ allocations|length }} current
+        </span>
+      </div>
+      {% if allocations %}
+      <div class="request-list">
+        {% for allocation in allocations %}
+        <article class="request-card">
+          <div>
+            <h3>
+              <a href="{% url 'administrator_allocation_detail' allocation.id %}">
+                {{ allocation.student.get_full_name|default:allocation.student.username }}
+              </a>
+            </h3>
+            <p>{{ allocation.student.email }}</p>
+            <p>Allocated {{ allocation.allocated_at|date:"N j, Y" }}</p>
+            <p>
+              Move-in:
+              {% if allocation.move_in_date %}
+              {{ allocation.move_in_date|date:"N j, Y" }}
+              {% else %}
+              Not recorded
+              {% endif %}
+            </p>
+          </div>
+          <span class="admin-data-badge admin-data-badge-success">
+            {% if allocation.move_in_date %}Moved in{% else %}Awaiting move-in{% endif %}
+          </span>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="dashboard-empty">There are no current allocations for this room.</p>
+      {% endif %}
+    </section>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

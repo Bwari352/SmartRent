@@ -139,6 +139,16 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # Media files (uploaded property and room images)
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+PRIVATE_DOCUMENT_ROOT = Path(
+    os.environ.get(
+        'SMARTRENT_PRIVATE_DOCUMENT_ROOT',
+        BASE_DIR.parent / 'SmartRent_private_documents',
+    )
+)
+LANDLORD_IDENTITY_HASH_KEY = os.environ.get(
+    'SMARTRENT_IDENTITY_HASH_KEY',
+    SECRET_KEY,
+)
 
 EMAIL_BACKEND = os.environ.get(
     'EMAIL_BACKEND',

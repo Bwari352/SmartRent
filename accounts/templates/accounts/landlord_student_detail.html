@@ -1,0 +1,122 @@
+{% extends "accounts/landlord_base.html" %}
+
+{% block title %}Student details | SmartRent{% endblock %}
+
+{% block topbar_content %}
+    <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
+    <a class="notification-link" href="{% url 'notification_list' %}" aria-label="Notifications, {{ unread_notification_count }} unread">
+        Notifications
+        <span class="notification-count">{{ unread_notification_count }}</span>
+    </a>
+    <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="button button-outline" type="submit">Log out</button>
+    </form>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <aside class="sidebar" aria-label="Landlord navigation">
+        <p class="sidebar-label">Landlord workspace</p>
+        <a class="sidebar-link" href="{% url 'landlord_dashboard' %}">Overview</a>
+        <a class="sidebar-current" href="{% url 'landlord_student_overview' %}" aria-current="page">Students</a>
+        <a class="sidebar-link" href="{% url 'landlord_property_list' %}">Properties</a>
+        <a class="sidebar-link" href="{% url 'landlord_room_list' %}">Rooms</a>
+    </aside>
+
+    <main class="dashboard-main">
+        <p><a class="text-link" href="{% url 'landlord_student_overview' %}">← Back to students</a></p>
+        <header class="dashboard-heading">
+            <p class="eyebrow">Allocated student</p>
+            <h1>{{ student.get_full_name|default:student.username }}</h1>
+            <p>Student and accommodation information for your property.</p>
+        </header>
+
+        <section class="dashboard-section" aria-labelledby="personal-information-heading">
+            <h2 id="personal-information-heading">Personal and contact information</h2>
+            <div class="request-list">
+                <div class="application-row">
+                    <div class="application-main"><strong>Full name</strong><span>{{ student.get_full_name|default:student.username }}</span></div>
+                    <div class="application-main"><strong>Email</strong><span>{{ student.email }}</span></div>
+                    <div class="application-main">
+                        <strong>Phone</strong>
+                        <span>
+                            {% if student.student_profile.contact_phone %}
+                                {{ student.student_profile.contact_phone }}
+                            {% else %}
+                                Not provided
+                            {% endif %}
+                        </span>
+                    </div>
+                </div>
+                <div class="application-row">
+                    <div class="application-main">
+                        <strong>Student number</strong>
+                        <span>{{ student.student_profile.student_number|default:"Not provided" }}</span>
+                    </div>
+                    <div class="application-main">
+                        <strong>Programme</strong>
+                        <span>{{ student.student_profile.programme|default:"Not provided" }}</span>
+                    </div>
+                    <div class="application-main">
+                        <strong>Year of study</strong>
+                        <span>{{ student.student_profile.year_of_study|default:"Not provided" }}</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="dashboard-section" aria-labelledby="accommodation-heading">
+            <h2 id="accommodation-heading">Accommodation</h2>
+            <div class="request-list">
+                <div class="application-row">
+                    <div class="application-main">
+                        <strong>Property</strong>
+                        <span>{{ allocation.room.property.property_name }}</span>
+                    </div>
+                    <div class="application-main">
+                        <strong>Room</strong>
+                        <span>{{ allocation.room.room_number }}</span>
+                    </div>
+                    <div class="application-main">
+                        <strong>Allocation date</strong>
+                        <span>{{ allocation.allocated_at|date:"N j, Y" }}</span>
+                    </div>
+                </div>
+                <div class="application-row">
+                    <div class="application-main">
+                        <strong>Allocation status</strong>
+                        <span>
+                            {% if allocation.move_in_date %}
+                                {% if allocation.move_in_date <= today %}
+                                    Moved in
+                                {% else %}
+                                    Move-in scheduled
+                                {% endif %}
+                            {% else %}
+                                Awaiting move-in
+                            {% endif %}
+                        </span>
+                    </div>
+                    <div class="application-main">
+                        <strong>Move-in date</strong>
+                        <span>{{ allocation.move_in_date|date:"N j, Y"|default:"Not recorded" }}</span>
+                    </div>
+                    <div class="application-main">
+                        <strong>Accommodation status</strong>
+                        <span>{{ allocation.room.get_status_display }}</span>
+                    </div>
+                </div>
+                {% if allocation.move_in_deadline %}
+                    <div class="application-row">
+                        <div class="application-main">
+                            <strong>Move-in deadline</strong>
+                            <span>{{ allocation.move_in_deadline|date:"N j, Y" }}</span>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+    </main>
+</div>
+{% endblock %}

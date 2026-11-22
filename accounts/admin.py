@@ -5,11 +5,22 @@ from django.db import transaction
 from django.urls import reverse
 from django.utils.html import format_html
 
-from .views import SmartRentAdminAuthenticationForm
+from .views import (
+    SmartRentAdminAuthenticationForm,
+    _record_landlord_application_decision,
+)
 from .models import ApprovalStatus, LandlordApplication, StudentProfile, User
 
 
 admin.site.login_form = SmartRentAdminAuthenticationForm
+
+
+def _is_smartrent_administrator(user):
+    return (
+        user.is_authenticated
+        and user.is_staff
+        and user.role == User.Role.ADMINISTRATOR
+    )
 
 
 @admin.register(User)
@@ -23,6 +34,36 @@ class CustomUserAdmin(UserAdmin):
     list_display = UserAdmin.list_display + ("role", "approval_status")
     list_filter = UserAdmin.list_filter + ("role", "approval_status")
 
+    def has_module_permission(self, request):
+        return (
+            _is_smartrent_administrator(request.user)
+            and super().has_module_permission(request)
+        )
+
+    def has_view_permission(self, request, obj=None):
+        return (
+            _is_smartrent_administrator(request.user)
+            and super().has_view_permission(request, obj)
+        )
+
+    def has_add_permission(self, request):
+        return (
+            _is_smartrent_administrator(request.user)
+            and super().has_add_permission(request)
+        )
+
+    def has_change_permission(self, request, obj=None):
+        return (
+            _is_smartrent_administrator(request.user)
+            and super().has_change_permission(request, obj)
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return (
+            _is_smartrent_administrator(request.user)
+            and super().has_delete_permission(request, obj)
+        )
+
     def save_model(self, request, obj, form, change):
         with transaction.atomic():
             super().save_model(request, obj, form, change)
@@ -33,35 +74,91 @@ class CustomUserAdmin(UserAdmin):
 @admin.register(LandlordApplication)
 class LandlordApplicationAdmin(admin.ModelAdmin):
     list_display = (
-        "user",
-        "property_name",
-        "property_location",
+        "applicant_legal_name",
         "contact_phone",
+        "applicant_type",
+        "identity_document_type",
         "application_date",
         "approval_status",
     )
     list_filter = ("user__approval_status",)
-    readonly_fields = ("application_date", "property_description")
+    readonly_fields = (
+        "application_date",
+        "applicant_email",
+        "applicant_legal_name",
+        "identity_document_link",
+        "identity_number_last_four",
+    )
     fields = (
         "user",
-        "property_name",
-        "property_location",
         "contact_phone",
+        "applicant_type",
+        "applicant_legal_name",
+        "applicant_email",
+        "identity_document_type",
+        "identity_number_last_four",
+        "identity_document_link",
         "application_date",
-        "property_description",
     )
     actions = ("approve_applications", "reject_applications")
+
+    def has_module_permission(self, request):
+        return (
+            request.user.is_authenticated
+            and request.user.is_staff
+            and request.user.role == User.Role.ADMINISTRATOR
+            and super().has_module_permission(request)
+        )
+
+    def has_view_permission(self, request, obj=None):
+        return (
+            request.user.is_authenticated
+            and request.user.is_staff
+            and request.user.role == User.Role.ADMINISTRATOR
+            and (
+                super().has_view_permission(request, obj)
+                or super().has_change_permission(request, obj)
+            )
+        )
 
     @admin.display(description="Approval status", ordering="user__approval_status")
     def approval_status(self, obj):
         return obj.user.get_approval_status_display()
 
+    @admin.display(description="Applicant email")
+    def applicant_email(self, obj):
+        return obj.user.email
+
+    @admin.display(description="Legal name", ordering="user__last_name")
+    def applicant_legal_name(self, obj):
+        return obj.user.get_full_name() or obj.user.username
+
+    @admin.display(description="Identity document")
+    def identity_document_link(self, obj):
+        if not obj.identity_document:
+            return "Not provided"
+        url = reverse(
+            "administrator_application_document",
+            args=(obj.pk,),
+        )
+        return format_html(
+            '<a href="{}">Download identity document</a>',
+            url,
+        )
+
     def has_change_permission(self, request, obj=None):
         return (
             request.user.is_authenticated
+            and request.user.is_staff
             and request.user.role == User.Role.ADMINISTRATOR
             and super().has_change_permission(request, obj)
         )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
     def has_approve_permission(self, request):
         return (
@@ -85,8 +182,11 @@ class LandlordApplicationAdmin(admin.ModelAdmin):
         count = applications.count()
         with transaction.atomic():
             for application in applications:
-                application.user.approval_status = status
-                application.user.save(update_fields=("approval_status",))
+                _record_landlord_application_decision(
+                    application,
+                    status,
+                    request.user,
+                )
         self.message_user(
             request,
             f"{count} landlord application(s) {status.lower()}.",
@@ -155,10 +255,7 @@ class StudentProfileAdmin(admin.ModelAdmin):
         return fields
 
     def _is_smartrent_administrator(self, request):
-        return (
-            request.user.is_authenticated
-            and request.user.role == User.Role.ADMINISTRATOR
-        )
+        return _is_smartrent_administrator(request.user)
 
     def has_module_permission(self, request):
         return (

@@ -10,6 +10,7 @@ from .models import (
     Notice,
     Property,
     PropertyImage,
+    RentPayment,
     Room,
 )
 
@@ -300,6 +301,26 @@ class PropertyRegistrationForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.landlord = landlord
         self.fields["property_image"].label = "Cover photograph"
+        self.fields["ownership_document"].label = (
+            "Ownership evidence (title deed or other appropriate document)"
+        )
+        self.fields["management_authorization_document"].label = (
+            "Management authorization document"
+        )
+        self.fields["ownership_type"].widget.attrs["class"] = (
+            "maintenance-ticket-input"
+        )
+        for field_name in (
+            "ownership_document",
+            "management_authorization_document",
+        ):
+            self.fields[field_name].widget.attrs["accept"] = (
+                ".pdf,.jpg,.jpeg,.png"
+            )
+            self.fields[field_name].help_text = (
+                "PDF, JPG, JPEG, or PNG, up to 10 MB. Stored privately and "
+                "visible only to authorized administrators."
+            )
 
     class Meta:
         model = Property
@@ -307,10 +328,14 @@ class PropertyRegistrationForm(forms.ModelForm):
             "property_name",
             "location",
             "description",
+            "ownership_type",
+            "ownership_document",
+            "management_authorization_document",
             "property_image",
         )
         labels = {
             "property_image": "Cover photograph",
+            "ownership_type": "Owner or authorized manager",
         }
         widgets = {
             "description": forms.Textarea(attrs={"rows": 5}),
@@ -318,6 +343,43 @@ class PropertyRegistrationForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        ownership_type = cleaned_data.get("ownership_type")
+        ownership_document = cleaned_data.get("ownership_document")
+        management_document = cleaned_data.get(
+            "management_authorization_document"
+        )
+
+        if (
+            ownership_type == Property.OwnershipType.OWNER
+            and not ownership_document
+        ):
+            self.add_error(
+                "ownership_document",
+                "Upload evidence that you own this property.",
+            )
+        elif (
+            ownership_type == Property.OwnershipType.MANAGER
+            and not management_document
+        ):
+            self.add_error(
+                "management_authorization_document",
+                "Upload authorization to manage this property.",
+            )
+
+        if ownership_type == Property.OwnershipType.OWNER and management_document:
+            self.add_error(
+                "management_authorization_document",
+                "Upload only the document appropriate to your role.",
+            )
+        if (
+            ownership_type == Property.OwnershipType.MANAGER
+            and ownership_document
+        ):
+            self.add_error(
+                "ownership_document",
+                "Upload only the document appropriate to your role.",
+            )
+
         property_name = cleaned_data.get("property_name")
         location = cleaned_data.get("location")
 
@@ -397,6 +459,19 @@ class PropertyUpdateForm(forms.ModelForm):
 
 
 class RoomRegistrationForm(forms.ModelForm):
+    monthly_rent = forms.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        widget=forms.NumberInput(
+            attrs={
+                "class": "maintenance-ticket-input",
+                "min": "0.01",
+                "step": "0.01",
+            }
+        ),
+    )
+
     class Meta:
         model = Room
         fields = (
@@ -405,8 +480,22 @@ class RoomRegistrationForm(forms.ModelForm):
             "category",
             "capacity",
             "monthly_rent",
+            "rent_due_day",
             "room_image",
         )
+        labels = {
+            "monthly_rent": "Monthly rent amount",
+            "rent_due_day": "Rent due day of each month (1-28)",
+        }
+        widgets = {
+            "rent_due_day": forms.NumberInput(
+                attrs={
+                    "class": "maintenance-ticket-input",
+                    "min": 1,
+                    "max": 28,
+                }
+            ),
+        }
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
@@ -438,6 +527,17 @@ class RoomUpdateForm(forms.ModelForm):
         decimal_places=2,
         min_value=Decimal("0.01"),
     )
+    rent_due_day = forms.IntegerField(
+        min_value=1,
+        max_value=28,
+        widget=forms.NumberInput(
+            attrs={
+                "class": "maintenance-ticket-input",
+                "min": 1,
+                "max": 28,
+            }
+        ),
+    )
 
     class Meta:
         model = Room
@@ -446,9 +546,14 @@ class RoomUpdateForm(forms.ModelForm):
             "category",
             "capacity",
             "monthly_rent",
+            "rent_due_day",
             "status",
             "room_image",
         )
+        labels = {
+            "monthly_rent": "Monthly rent amount",
+            "rent_due_day": "Rent due day of each month (1-28)",
+        }
 
     def clean_capacity(self):
         capacity = self.cleaned_data["capacity"]
@@ -472,3 +577,56 @@ class RoomUpdateForm(forms.ModelForm):
                 "A room with this number already exists in this property."
             )
         return room_number
+
+
+class RentPaymentForm(forms.ModelForm):
+    amount = forms.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        widget=forms.NumberInput(
+            attrs={
+                "class": "maintenance-ticket-input",
+                "min": "0.01",
+                "step": "0.01",
+            }
+        ),
+    )
+
+    class Meta:
+        model = RentPayment
+        fields = ("amount", "payment_date", "method", "reference_number")
+        widgets = {
+            "payment_date": forms.DateInput(
+                attrs={
+                    "class": "maintenance-ticket-input",
+                    "type": "date",
+                }
+            ),
+            "method": forms.Select(
+                attrs={"class": "maintenance-ticket-input"}
+            ),
+            "reference_number": forms.TextInput(
+                attrs={
+                    "class": "maintenance-ticket-input",
+                    "maxlength": 128,
+                }
+            ),
+        }
+
+    def __init__(self, *args, remaining_balance=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.remaining_balance = remaining_balance
+        self.fields["payment_date"].initial = timezone.localdate
+
+    def clean_amount(self):
+        amount = self.cleaned_data["amount"]
+        if (
+            self.remaining_balance is not None
+            and amount > self.remaining_balance
+        ):
+            raise forms.ValidationError(
+                "Payment cannot exceed the outstanding balance of {}."
+                .format(self.remaining_balance)
+            )
+        return amount

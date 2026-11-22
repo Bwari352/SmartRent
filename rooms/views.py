@@ -1,8 +1,11 @@
+from decimal import Decimal
+from datetime import datetime
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Prefetch, Q, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -25,6 +28,7 @@ from .forms import (
     NoticeForm,
     PropertyRegistrationForm,
     PropertyUpdateForm,
+    RentPaymentForm,
     RoomRegistrationForm,
     RoomUpdateForm,
 )
@@ -37,11 +41,17 @@ from .models import (
     Notice,
     Property,
     PropertyImage,
+    RentCharge,
+    RentPayment,
     Room,
     RoomRequest,
 )
 from .notifications import create_notification
 from .notice_notifications import notify_students_about_notice
+from .rent_management import (
+    annotate_rent_charges,
+    ensure_rent_charges,
+)
 
 
 def _landlord_maintenance_tickets(user):
@@ -326,6 +336,10 @@ def landlord_record_move_in(request, allocation_id):
         allocation.move_in_recorded_at = timezone.now()
         allocation.save(
             update_fields=("move_in_date", "move_in_recorded_at")
+        )
+        ensure_rent_charges(
+            (allocation,),
+            timezone.localdate(),
         )
 
     messages.success(request, "Student move-in date recorded.")
@@ -815,6 +829,220 @@ def student_notice_board(request):
         "rooms/student_notice_board.html",
         {"notices": notices},
     )
+
+
+@login_required
+def student_rent_dashboard(request):
+    if request.user.role != User.Role.STUDENT:
+        raise PermissionDenied("Student access is required.")
+
+    today = timezone.localdate()
+    charges = RentCharge.objects.filter(
+        allocation__student=request.user,
+    ).select_related(
+        "allocation",
+        "allocation__room",
+        "allocation__room__property",
+    )
+    charges = annotate_rent_charges(charges)
+    for charge in charges:
+        charge.payment_status = (
+            "Overdue"
+            if charge.due_date < today and charge.balance > 0
+            else "Paid"
+            if charge.balance <= 0
+            else "Partially paid"
+            if charge.amount_paid > 0
+            else "Due"
+        )
+
+    payments = RentPayment.objects.filter(
+        student=request.user,
+    ).select_related(
+        "charge",
+        "allocation",
+        "allocation__room",
+        "allocation__room__property",
+        "recorded_by",
+    )
+    return render(
+        request,
+        "rooms/student_rent_dashboard.html",
+        {
+            "charges": charges,
+            "payments": payments,
+        },
+    )
+
+
+@login_required
+def landlord_rent_dashboard(request):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlord accounts can manage rent payments."
+        )
+
+    today = timezone.localdate()
+    landlord_charges = RentCharge.objects.filter(
+        allocation__room__property__landlord=request.user,
+    )
+    charges = landlord_charges.select_related(
+        "allocation",
+        "allocation__student",
+        "allocation__room",
+        "allocation__room__property",
+    )
+    payments = RentPayment.objects.filter(
+        allocation__room__property__landlord=request.user,
+    ).select_related(
+        "charge",
+        "student",
+        "allocation",
+        "allocation__room",
+        "allocation__room__property",
+        "recorded_by",
+    )
+
+    selected_property = request.GET.get("property", "")
+    selected_student = request.GET.get("student", "")
+    selected_month = request.GET.get("month", "")
+    if selected_property.isdigit():
+        charges = charges.filter(
+            allocation__room__property_id=int(selected_property),
+        )
+        payments = payments.filter(
+            allocation__room__property_id=int(selected_property),
+        )
+    if selected_student.isdigit():
+        charges = charges.filter(
+            allocation__student_id=int(selected_student),
+        )
+        payments = payments.filter(student_id=int(selected_student))
+    month_start = None
+    if selected_month:
+        try:
+            month_start = datetime.strptime(
+                selected_month,
+                "%Y-%m",
+            ).date().replace(day=1)
+        except ValueError:
+            messages.error(request, "Select a valid billing month.")
+        else:
+            charges = charges.filter(billing_month=month_start)
+            payments = payments.filter(charge__billing_month=month_start)
+
+    charges = annotate_rent_charges(charges)
+    for charge in charges:
+        charge.payment_status = (
+            "Overdue"
+            if charge.due_date < today and charge.balance > 0
+            else "Paid"
+            if charge.balance <= 0
+            else "Partially paid"
+            if charge.amount_paid > 0
+            else "Due"
+        )
+
+    properties = Property.objects.filter(
+        landlord=request.user,
+    ).order_by("property_name")
+    students = User.objects.filter(
+        role=User.Role.STUDENT,
+        room_allocations__room__property__landlord=request.user,
+    ).distinct().order_by("username")
+    return render(
+        request,
+        "rooms/landlord_rent_dashboard.html",
+        {
+            "charges": charges,
+            "payments": payments,
+            "properties": properties,
+            "students": students,
+            "selected_property": selected_property,
+            "selected_student": selected_student,
+            "selected_month": selected_month,
+            "today": today,
+        },
+    )
+
+
+@login_required
+@require_POST
+def landlord_record_rent_payment(request, charge_id):
+    if (
+        request.user.role != User.Role.LANDLORD
+        or request.user.approval_status != ApprovalStatus.APPROVED
+    ):
+        raise PermissionDenied(
+            "Only approved landlords can record rent payments."
+        )
+
+    with transaction.atomic():
+        charge = get_object_or_404(
+            RentCharge.objects.select_for_update().filter(
+                allocation__room__property__landlord=request.user,
+            ).select_related(
+                "allocation",
+                "allocation__student",
+                "allocation__room",
+                "allocation__room__property",
+            ),
+            pk=charge_id,
+        )
+        amount_paid = charge.payments.aggregate(
+            total=Sum("amount", default=Decimal("0.00"))
+        )["total"]
+        remaining_balance = charge.amount_due - amount_paid
+        if remaining_balance <= 0:
+            messages.error(
+                request,
+                "This month's rent has already been paid in full.",
+            )
+            return redirect("landlord_rent_dashboard")
+
+        form = RentPaymentForm(
+            request.POST,
+            remaining_balance=remaining_balance,
+        )
+        if form.is_valid():
+            payment = form.save(commit=False)
+            payment.charge = charge
+            payment.allocation = charge.allocation
+            payment.student = charge.allocation.student
+            payment.recorded_by = request.user
+            payment.full_clean()
+            payment.save()
+            create_notification(
+                recipient=payment.student,
+                title="Rent payment recorded",
+                message=(
+                    "A payment of {} for {} rent at {} was recorded by your "
+                    "landlord."
+                ).format(
+                    payment.amount,
+                    charge.billing_month.strftime("%B %Y"),
+                    charge.allocation.room.property.property_name,
+                ),
+                link_url="{}#charge-{}".format(
+                    reverse("student_rent_dashboard"),
+                    charge.pk,
+                ),
+            )
+            messages.success(request, "Rent payment recorded successfully.")
+        else:
+            messages.error(
+                request,
+                " ".join(
+                    error
+                    for field_errors in form.errors.values()
+                    for error in field_errors
+                ),
+            )
+
+    return redirect("landlord_rent_dashboard")
 
 
 @login_required
@@ -1967,6 +2195,24 @@ def room_edit(request, room_id):
                     instance=room,
                 )
                 if form.is_valid():
+                    if (
+                        form.cleaned_data["monthly_rent"]
+                        != room.monthly_rent
+                        or form.cleaned_data["rent_due_day"]
+                        != room.rent_due_day
+                    ):
+                        allocations = Allocation.objects.filter(
+                            room=room,
+                            move_in_date__isnull=False,
+                        ).select_related(
+                            "student",
+                            "room",
+                            "room__property",
+                        )
+                        ensure_rent_charges(
+                            allocations,
+                            timezone.localdate(),
+                        )
                     form.save()
                     _sync_room_status(room)
         except IntegrityError:

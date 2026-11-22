@@ -7,46 +7,33 @@ SmartRent{% endblock %} {% block content %}
     <h1 id="page-title">Register as a landlord</h1>
 
     <p class="auth-intro">
-      Create your account and submit your property details for administrator
-      approval.
+      Apply once for landlord verification. Register individual properties
+      after your account is approved.
+    </p>
+    <p class="auth-intro">
+      Property names, locations, and property-specific ownership or management
+      documents are collected separately when you register each property.
     </p>
 
     <form
       class="auth-form"
       method="post"
       action="{% url 'landlord_register' %}"
+      enctype="multipart/form-data"
     >
       {% csrf_token %}
 
       <h2>Account details</h2>
+      {% for field in form %}
+        <p>{{ field.label_tag }} {{ field }}</p>
+        {{ field.errors }}
+        {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+      {% endfor %}
 
-      <p>{{ form.username.label_tag }} {{ form.username }}</p>
-      {{ form.username.errors }}
-
-      <p>{{ form.email.label_tag }} {{ form.email }}</p>
-      {{ form.email.errors }}
-
-      <p>{{ form.password1.label_tag }} {{ form.password1 }}</p>
-      {{ form.password1.errors }}
-
-      <p>{{ form.password2.label_tag }} {{ form.password2 }}</p>
-      {{ form.password2.errors }}
-
-      <h2>Property details</h2>
-
-      <p>{{ form.property_name.label_tag }} {{ form.property_name }}</p>
-      {{ form.property_name.errors }}
-
-      <p>{{ form.property_location.label_tag }} {{ form.property_location }}</p>
-      {{ form.property_location.errors }}
-
-      <p>{{ form.contact_phone.label_tag }} {{ form.contact_phone }}</p>
-      {{ form.contact_phone.errors }}
-
-      <p>
-        {{ form.property_description.label_tag }} {{ form.property_description}}
+      <p class="auth-intro">
+        Your identity document is stored privately and is available only to
+        authorized administrators reviewing your application.
       </p>
-      {{ form.property_description.errors }}
 
       <button class="button button-full" type="submit">
         Submit landlord application

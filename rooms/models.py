@@ -4,6 +4,10 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 from datetime import timedelta
+from decimal import Decimal
+
+from accounts.storage import private_document_storage
+from accounts.validators import validate_verification_document
 
 
 class Property(models.Model):
@@ -11,6 +15,10 @@ class Property(models.Model):
         PENDING = "PENDING", "Pending"
         APPROVED = "APPROVED", "Approved"
         REJECTED = "REJECTED", "Rejected"
+
+    class OwnershipType(models.TextChoices):
+        OWNER = "OWNER", "Owner"
+        MANAGER = "MANAGER", "Authorized manager"
 
     landlord = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -21,6 +29,23 @@ class Property(models.Model):
     property_name = models.CharField(max_length=255)
     location = models.CharField(max_length=255)
     description = models.TextField()
+    ownership_type = models.CharField(
+        max_length=10,
+        choices=OwnershipType.choices,
+        default=OwnershipType.OWNER,
+    )
+    ownership_document = models.FileField(
+        upload_to="property-verification/ownership/",
+        storage=private_document_storage,
+        validators=(validate_verification_document,),
+        blank=True,
+    )
+    management_authorization_document = models.FileField(
+        upload_to="property-verification/management/",
+        storage=private_document_storage,
+        validators=(validate_verification_document,),
+        blank=True,
+    )
     property_image = models.ImageField(
         upload_to="properties/",
         blank=True,
@@ -50,6 +75,31 @@ class Property(models.Model):
 
     def __str__(self):
         return self.property_name
+
+
+class PropertyApprovalDecision(models.Model):
+    property = models.ForeignKey(
+        Property,
+        on_delete=models.PROTECT,
+        related_name="approval_decisions",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Property.ApprovalStatus.choices,
+    )
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="property_approval_decisions",
+    )
+    decided_at = models.DateTimeField(auto_now_add=True)
+    rejection_reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ("-decided_at", "-pk")
+
+    def __str__(self):
+        return "{} - {}".format(self.property, self.get_status_display())
 
 
 class PropertyImage(models.Model):
@@ -89,6 +139,10 @@ class Room(models.Model):
         validators=(MinValueValidator(1),),
     )
     monthly_rent = models.DecimalField(max_digits=10, decimal_places=2)
+    rent_due_day = models.PositiveSmallIntegerField(
+        default=1,
+        validators=(MinValueValidator(1), MaxValueValidator(28)),
+    )
     status = models.CharField(
         max_length=11,
         choices=Status.choices,
@@ -107,6 +161,14 @@ class Room(models.Model):
             models.UniqueConstraint(
                 fields=("property", "room_number"),
                 name="unique_room_number_per_property",
+            ),
+            models.CheckConstraint(
+                check=models.Q(monthly_rent__gt=0),
+                name="room_monthly_rent_positive",
+            ),
+            models.CheckConstraint(
+                check=models.Q(rent_due_day__gte=1, rent_due_day__lte=28),
+                name="room_rent_due_day_valid",
             ),
         )
 
@@ -376,42 +438,117 @@ class AllocationCancellation(models.Model):
             self.allocation.student,
             self.get_status_display(),
         )
-    class Status(models.TextChoices):
-        PENDING = "PENDING", "Pending"
-        APPROVED = "APPROVED", "Approved"
-        REJECTED = "REJECTED", "Rejected"
 
+
+class RentCharge(models.Model):
     allocation = models.ForeignKey(
         Allocation,
         on_delete=models.PROTECT,
-        related_name="cancellation_requests",
+        related_name="rent_charges",
     )
-    reason = models.TextField()
-    status = models.CharField(
-        max_length=10,
-        choices=Status.choices,
-        default=Status.PENDING,
+    billing_month = models.DateField()
+    amount_due = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=(MinValueValidator(Decimal("0.01")),),
     )
-    requested_at = models.DateTimeField(auto_now_add=True)
-    reviewed_at = models.DateTimeField(null=True, blank=True)
-    landlord_response = models.TextField(blank=True)
+    due_date = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ("-requested_at",)
-    
-    constraints = (
-      models.UniqueConstraint(
-        fields=("allocation",),
-        condition=models.Q(status="PENDING"),
-        name="unique_pending_cancellation_per_allocation",
-       ),
-    )
+        ordering = ("-billing_month", "-pk")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("allocation", "billing_month"),
+                name="unique_rent_charge_per_allocation_month",
+            ),
+            models.CheckConstraint(
+                check=models.Q(amount_due__gt=0),
+                name="rent_charge_amount_positive",
+            ),
+        )
 
     def __str__(self):
-        return "{} - {}".format(
-            self.allocation.student,
-            self.get_status_display(),
+        return "{} - {}".format(self.allocation, self.billing_month)
+
+
+class RentPayment(models.Model):
+    class Method(models.TextChoices):
+        MPESA = "MPESA", "M-Pesa"
+        BANK_TRANSFER = "BANK_TRANSFER", "Bank transfer"
+        CASH = "CASH", "Cash"
+
+    charge = models.ForeignKey(
+        RentCharge,
+        on_delete=models.PROTECT,
+        related_name="payments",
+    )
+    allocation = models.ForeignKey(
+        Allocation,
+        on_delete=models.PROTECT,
+        related_name="rent_payments",
+    )
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="rent_payments",
+        limit_choices_to={"role": "STUDENT"},
+    )
+    amount = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=(MinValueValidator(Decimal("0.01")),),
+    )
+    payment_date = models.DateField()
+    method = models.CharField(max_length=20, choices=Method.choices)
+    reference_number = models.CharField(max_length=128, blank=True)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="recorded_rent_payments",
+        limit_choices_to={"role": "LANDLORD"},
+    )
+
+    class Meta:
+        ordering = ("-payment_date", "-recorded_at", "-pk")
+        constraints = (
+            models.CheckConstraint(
+                check=models.Q(amount__gt=0),
+                name="rent_payment_amount_positive",
+            ),
         )
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if (
+            self.charge_id
+            and self.allocation_id
+            and self.charge.allocation_id != self.allocation_id
+        ):
+            errors["allocation"] = (
+                "The allocation must match the rent charge."
+            )
+        if (
+            self.allocation_id
+            and self.student_id
+            and self.allocation.student_id != self.student_id
+        ):
+            errors["student"] = (
+                "The student must match the allocation."
+            )
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return "{} - {} ({})".format(
+            self.student,
+            self.charge.billing_month,
+            self.amount,
+        )
+
+
 class Notification(models.Model):
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -428,6 +565,13 @@ class Notification(models.Model):
         null=True,
         blank=True,
     )
+    rent_charge = models.ForeignKey(
+        RentCharge,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+        null=True,
+        blank=True,
+    )
     is_read = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     read_at = models.DateTimeField(null=True, blank=True)
@@ -438,6 +582,10 @@ class Notification(models.Model):
             models.UniqueConstraint(
                 fields=("notice", "recipient"),
                 name="unique_notice_notification_per_recipient",
+            ),
+            models.UniqueConstraint(
+                fields=("rent_charge", "recipient"),
+                name="unique_rent_notification_per_recipient",
             ),
         )
 

@@ -1,4 +1,4 @@
-{% extends "accounts/base.html" %} {% block title %}Landlord dashboard |
+{% extends "accounts/landlord_base.html" %} {% block title %}Landlord dashboard |
 SmartRent{% endblock %} {% block topbar_content %}
 <span class="dashboard-topbar-user"
   >{{ request.user.get_full_name|default:request.user.username }}</span
@@ -46,14 +46,18 @@ SmartRent{% endblock %} {% block topbar_content %}
     <a class="sidebar-link" href="{% url 'landlord_overdue_allocations' %}"
       >Overdue allocations</a
     >
-    <a class="sidebar-link" href="#students">Students</a>
+    <a class="sidebar-link" href="{% url 'landlord_student_overview' %}"
+      >Students</a
+    >
     <a class="sidebar-link" href="{% url 'landlord_notice_list' %}"
       >Notice board</a
     >
     <a class="sidebar-link" href="{% url 'landlord_feedback_list' %}"
       >Student Feedback</a
     >
-    <a class="sidebar-link" href="#rent-payments">Rent payments</a>
+    <a class="sidebar-link" href="{% url 'landlord_rent_dashboard' %}"
+      >Rent payments</a
+    >
     <a
       class="sidebar-link"
       href="{% url 'landlord_maintenance_ticket_list' %}"
@@ -108,9 +112,13 @@ SmartRent{% endblock %} {% block topbar_content %}
         <p class="dashboard-card-label">Students</p>
         <p class="dashboard-card-role">Student overview</p>
         <p class="dashboard-card-note">
-          Student information will be available here.
+          View students currently allocated to rooms in your properties.
         </p>
-        <span class="role-chip">Coming soon</span>
+        <a
+          class="button button-outline"
+          href="{% url 'landlord_student_overview' %}"
+          >View allocated students</a
+        >
       </article>
       <article class="dashboard-card dashboard-card-accent">
         <p class="dashboard-card-label">Room requests</p>
@@ -154,9 +162,13 @@ SmartRent{% endblock %} {% block topbar_content %}
         <p class="dashboard-card-label">Rent payments</p>
         <p class="dashboard-card-role">Payment tracking</p>
         <p class="dashboard-card-note">
-          Rent payment tracking will be available here.
+          Record payments and review balances, overdue rent, and payment history.
         </p>
-        <span class="role-chip">Coming soon</span>
+        <a
+          class="button button-outline"
+          href="{% url 'landlord_rent_dashboard' %}"
+          >Manage rent payments</a
+        >
       </article>
       <article class="dashboard-card" id="maintenance-requests">
         <p class="dashboard-card-label">Maintenance requests</p>

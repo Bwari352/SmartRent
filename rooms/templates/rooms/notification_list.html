@@ -1,6 +1,17 @@
 {% extends "accounts/base.html" %}
+{% load static %}
 
 {% block title %}Notifications | SmartRent{% endblock %}
+
+{% block body_class %}{% if request.user.role == "STUDENT" %}student-page{% elif request.user.role == "LANDLORD" %}landlord-page{% endif %}{% endblock %}
+
+{% block extra_css %}
+    {% if request.user.role == "STUDENT" %}
+        <link rel="stylesheet" href="{% static 'accounts/css/student.css' %}">
+    {% elif request.user.role == "LANDLORD" %}
+        <link rel="stylesheet" href="{% static 'accounts/css/landlord.css' %}">
+    {% endif %}
+{% endblock %}
 
 {% block topbar_content %}
     <span class="dashboard-topbar-user">{{ request.user.get_full_name|default:request.user.username }}</span>
